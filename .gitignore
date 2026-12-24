@@ -1,0 +1,14 @@
+# working artifacts from a replication run (not part of the published results)
+work/
+frames/
+db*.db
+*.db-wal
+*.db-shm
+sparse*/
+dense*/
+web/
+logs/
+*.log
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,128 @@
+# Pipeline notes — the engineering story
+
+Companion to `REPLICATE.md` (commands) and the `video-to-3d` skill (agent procedure).
+This document explains *why* the pipeline looks the way it does, with the failures that
+shaped it. Everything here was hit and fixed on the original run (26 s iPhone clip of a
+crowded Christmas atrium, DGX Spark GB10).
+
+## 1. Why the naive pipeline failed
+
+Standard COLMAP recipe (default intrinsics, sequential or exhaustive matching, free-BA mapper)
+registered only **3–11 of 104 frames** — despite match statistics that looked healthy:
+601 sequential pairs with a *median of 911 geometric-verification inliers per pair*. High
+inlier counts with total mapper failure is the signature of **wrong intrinsics**: the 8-point
+E-matrix verification can pass with a wrong K over limited motion, but PnP registration and
+triangulation then collapse.
+
+COLMAP's default focal guess is `1.2 × max(W,H)` = 2304 px at 1920 width. The iPhone main
+camera is 25 mm-equivalent → true fx = 1333 px (71.5° hFOV). The guess was **73% too long**.
+
+## 2. Mining intrinsics from the video container
+
+Phone video containers carry the recording lens in metadata that standard tools often don't
+surface. For QuickTime/Apple: the `meta → ilst` atom list pairs a `keys` list with value items
+(ASCII/UTF-16 strings or binary). `scripts/get_camera_metadata.py` walks the atoms directly
+(no exiftool dependency):
+
+- `com.apple.quicktime.camera.lens_model` → `"iPhone 18 Pro Max back triple camera 6.93mm f/1.48"`
+- `com.apple.quicktime.camera.focal_length.35mm_equivalent` → `"25"`
+- `com.apple.quicktime.camera.lens_irisfnumber` → `"F1.48"` (cross-check that decoding works)
+
+Cross-validation: 6.93 mm actual × crop(36/25≈1.44 → sensor ≈ 10 mm wide) is consistent with
+a 1/1.28"-class main sensor. The device's own number is authoritative — trust it over any
+BA-refined value when they disagree.
+
+Conversion: `fx_px = (W/2)·f_eq/18` (horizontal-FOV convention), `--ImageReader.default_focal_length_factor = f_eq/36`.
+
+## 3. Why focal length must be PINNED, not just initialized
+
+Even initialized at 1333 px, free bundle adjustment on this scene drifted to **915 px**
+(≈ a nonexistent 17 mm-equiv lens; between main=25 and ultrawide=13). Mechanisms:
+
+- **Crowd outliers**: ~50% of features are on moving people; E-verification keeps some, but
+  inconsistent 2D-3D correspondences bias the joint fit.
+- **Rotation-heavy motion**: the operator mostly panned in place (trajectory span ~2.5 u in a
+  60-u room) — focal length is weakly observable under low parallax and slides along a
+  flat loss valley.
+- **f/k1 coupling**: SIMPLE_RADIAL trades focal length against distortion; the free-BA solution
+  (915, k1=−0.078) and a pinned solution (1333, k1=0) both fit the 2D data at ~1 px.
+
+**Reprojection error cannot arbitrate this** — both models are self-consistent. The tiebreaker
+is physics + device metadata. Fix: `--Mapper.ba_refine_focal_length 0` (k1 stays free). Result:
+104/104 frames, 1.21 px error, and the *longest average track length of all attempts* (6.8 vs
+6.4/5.7) — the most consistent geometry.
+
+A second free-BA run (init 1280, k1 free) converged to k1=**+0.84** — fisheye-level pincushion,
+~10× any plausible residual for ISP-corrected phone video. Another tell that the crowd was
+steering the calibration; pinning both f and k1 (`--Mapper.ba_refine_extra_params 0`) is the
+nuclear option when drift persists.
+
+## 4. Dense reconstruction on a hard scene
+
+- PatchMatch with fast settings (`window_radius 3, num_samples 8, num_iterations 4`) produced
+  ~880k fused points in ~12 min on GB10 — ample for point-cloud rendering at 4× the speed cost
+  of defaults.
+- **The display itself is a hole**: the crowd's focus-of-expansion zone (where the camera
+  operator stood, ~12 u from the display) has *zero* fused points within 8 u — moving people
+  destroy stereo consistency exactly where the subject is. The dense cloud reconstructs the
+  static shell (walls, decorations, trees, the kiosk structure ~12 u out) cleanly; crowd
+  motion appears as ghost streaks radiating from the focus.
+- The fused PLY from COLMAP carries normals too (~27 B/point); `downsample_ply.py` strips them
+  for the web (~15 B/point).
+
+## 5. The quaternion jump bug (renderer, not reconstruction)
+
+The first walkthrough video had a 2-frame teleport at t≈13.4 s. Diagnosis:
+
+- Raw keyframe trajectory: perfectly smooth (all consecutive quaternion |dot| > 0.999 — **if
+  you check the absolute value**; the actual dot at the bad pair was **−0.999**).
+- Interpolated path: 9.28-unit steps vs 0.07 median — a 128× spike.
+- Cause: COLMAP emitted frame 55's quaternion as the **negative** of frame 54's
+  (q and −q are the same rotation — double cover). Lerping q→−q passes through the zero
+  quaternion at f=0.5; renormalizing amplifies rounding noise into a random orientation
+  (measured: 177.6° whip at the midpoint).
+- Fix (in `render_flythrough.py`): `if dot(q0,q1) < 0: q1 = -q1` before lerping. Verified:
+  0/623 frames over 4× median step.
+- Diagnostic lesson: the first check used `abs(dot)` and *masked the very bug being hunted*.
+  The interpolated-path step-size scan (not the keyframe scan) is what localized it.
+
+## 6. Finding "the center" for the drone shot
+
+Requirements: start the orbit at the scene's visual center. Candidates and why each failed or worked:
+
+- **Cloud median**: dragged 14.3 u off by the two dense end walls (the room is a hollow shell;
+  its median also lands in empty air — zero points within 2.5 u). Opening frame: content
+  off-center. ✗
+- **Ray-focus (least-squares intersection of all 104 camera sight-lines)**: statistically real
+  (RANSAC consensus 90/300 subsets) — and it is exactly where the operator stood (trajectory
+  min distance 1.35 u). But it's the hollow middle: zero points within 8 u. Orbiting *and
+  looking at* it gives a void opening. ✓ as orbit center, ✗ as gaze target at t=0.
+- **Resolution**: keep the orbit centered on the ray-focus, but choose the starting azimuth so
+  the camera looks *through* the center **at the display**. The display anchor comes from the
+  density scan along the sight-line of the frame where the subject was centered (t=20 s here:
+  density jumps 70→1128 pts at s≈11.5 u). `analysis/azimuth.py` converts anchor→azimuth in the
+  shot's (e1,e2) basis; `THETA0 = azimuth + 180°`. Verified via stills before full render:
+  kiosk dead-center, trees flanking, balanced.
+
+## 7. Verification methodology that worked
+
+1. **Frame-overlay check**: render the reconstruction at time t, compare composition against
+   the original frame at t (tree left / chandeliers top / garland mid-right matched).
+   Necessary but *not sufficient* — drifted and pinned models both passed it.
+2. **Track length & error comparison across calibration hypotheses**: the pinned model won on
+   track length despite marginally higher reprojection error.
+3. **Gauge-invariant shape checks**: vertical/horizontal spread using each model's own
+   trajectory up-vector (raw axis ratios aren't comparable across gauges; absolute scale is
+   arbitrary in monocular SLAM).
+4. **Interpolated-path step-size scan** for renderer smoothness (caught the quaternion bug).
+5. **Stills-before-video** for every camera-path change (caught the off-center drone opening).
+
+## 8. What we would do differently / next steps
+
+- **Mask dynamic objects before reconstruction** (video segmentation) — removes crowd ghosts,
+  stabilizes calibration without pinning, recovers the display zone. The proper fix; skipped
+  here because no segmentation model was installed on the box.
+- **3DGS pass** on the corrected poses for photorealistic rendering (needs torch/CUDA stack).
+- **Per-frame intrinsics check** for multi-lens videos (lens switches mid-clip would break the
+  single-camera model silently).
+- For long video: sequential matching + vocabulary-tree loop closure instead of exhaustive.

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>IMG_4773 — SLAM 3D Reconstruction</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#0a0c10;font-family:ui-monospace,Menlo,monospace}
+  #hud{position:fixed;top:14px;left:16px;color:#cfd6e4;z-index:10;pointer-events:none}
+  #hud h1{font-size:14px;margin:0 0 4px 0;font-weight:600;letter-spacing:.5px}
+  #hud .sub{font-size:11px;color:#7d8798}
+  #bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:10}
+  #bar button{background:#161b26;color:#cfd6e4;border:1px solid #2a3242;border-radius:8px;
+    padding:7px 14px;font:12px ui-monospace,monospace;cursor:pointer}
+  #bar button:hover{background:#1f2635;border-color:#3d4a63}
+  #bar button.active{background:#2b3a55;border-color:#5b7db1;color:#fff}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    color:#7d8798;font-size:13px;z-index:20;background:#0a0c10}
+</style>
+</head>
+<body>
+<div id="loading">loading reconstruction…</div>
+<div id="hud">
+  <h1>IMG_4773.mov — monocular SLAM reconstruction</h1>
+  <div class="sub" id="stats">—</div>
+</div>
+<div id="bar">
+  <button id="btnPlay">▶ fly trajectory</button>
+  <button id="btnFrustum" class="active">frustums</button>
+  <button id="btnTraj" class="active">trajectory</button>
+  <button id="btnSpin">auto-spin</button>
+  <button id="btnReset">reset view</button>
+</div>
+<script>
+window.addEventListener('error', e => {
+  const el = document.getElementById('loading');
+  if (el) el.textContent = 'error: ' + (e.message || e.type);
+});
+window.addEventListener('unhandledrejection', e => {
+  const el = document.getElementById('loading');
+  if (el) el.textContent = 'error: ' + (e.reason && e.reason.message || e.reason);
+});
+</script>
+<script type="importmap">
+{"imports": {"three": "./vendor/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+import {OrbitControls} from './vendor/OrbitControls.js';
+import {PLYLoader} from './vendor/PLYLoader.js';
+
+const params = new URLSearchParams(location.search);
+const PLY = params.get('ply') || 'sparse.ply';
+const TRAJ = params.get('traj') || 'trajectory.json';
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0c10, 0.012);
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.01, 500);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+let points=null, trajData=null, frustumGroup=null, trajLine=null;
+let flying=false, flyT=0, flySpeed=0.012;
+
+// ---------- orientation helper: make mean camera-up = +Y ----------
+function meanUp(images){
+  const u=[0,0,0];
+  for(const im of images){u[0]+=im.up[0];u[1]+=im.up[1];u[2]+=im.up[2];}
+  const n=Math.hypot(...u)||1; return u.map(x=>x/n);
+}
+function rotMatrixToUp(u){
+  // rotate u -> (0,1,0)
+  const target=[0,1,0];
+  const ax=[u[1]*target[2]-u[2]*target[1], u[2]*target[0]-u[0]*target[2], u[0]*target[1]-u[1]*target[0]];
+  const s=Math.hypot(...ax);
+  const c=u[0]*target[0]+u[1]*target[1]+u[2]*target[2];
+  if(s<1e-6) return c>0?null:new THREE.Matrix4().makeRotationX(Math.PI);
+  const k=new THREE.Vector3(ax[0]/s,ax[1]/s,ax[2]/s);
+  return new THREE.Matrix4().makeRotationAxis(k, Math.acos(Math.max(-1,Math.min(1,c))));
+}
+
+async function load(){
+  const [traj, plyGeo] = await Promise.all([
+    fetch(TRAJ).then(r=>r.json()),
+    new PLYLoader().loadAsync(PLY)
+  ]);
+  trajData = traj;
+  const R = rotMatrixToUp(meanUp(traj.images));
+  const M = R || new THREE.Matrix4();
+
+  plyGeo.applyMatrix4(M);
+  // center on trajectory bbox
+  const box = new THREE.Box3().setFromBufferAttribute(plyGeo.getAttribute('position'));
+  const ctr = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const s = 14 / Math.max(size.x, size.y, size.z);
+  plyGeo.translate(-ctr.x,-ctr.y,-ctr.z);
+  plyGeo.scale(s,s,s);
+  const centerOffset = ctr.clone().multiplyScalar(-s); // world->viewer shift
+  // apply same shift+scale to trajectory
+  const tM = new THREE.Matrix4().makeTranslation(-ctr.x,-ctr.y,-ctr.z).scale(new THREE.Vector3(s,s,s));
+  if(R) tM.premultiply(R);
+  window.__tM = tM;
+
+  const pos = plyGeo.getAttribute('position');
+  const col = plyGeo.getAttribute('color');
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', pos);
+  if(col) g.setAttribute('color', col); else g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count*3).fill(0.7),3));
+  const m = new THREE.PointsMaterial({size: pos.count > 1_000_000 ? 0.035 : 0.055, vertexColors:true, sizeAttenuation:true});
+  points = new THREE.Points(g, m);
+  scene.add(points);
+
+  // trajectory
+  const tPts = traj.images.map(im=>{
+    const v = new THREE.Vector3(...im.C).applyMatrix4(tM);
+    return v;
+  });
+  trajLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(tPts),
+    new THREE.LineBasicMaterial({color:0x5b9dff, transparent:true, opacity:0.85}));
+  scene.add(trajLine);
+
+  // frustums every 4th image
+  frustumGroup = new THREE.Group();
+  const fMat = new THREE.LineBasicMaterial({color:0x8899aa, transparent:true, opacity:0.5});
+  for(let i=0;i<traj.images.length;i+=4){
+    const im = traj.images[i];
+    const C = new THREE.Vector3(...im.C).applyMatrix4(tM);
+    const fwd = new THREE.Vector3(...im.fwd).transformDirection(M);
+    const up  = new THREE.Vector3(...im.up).transformDirection(M);
+    const h=0.28, w=0.16;
+    const right = new THREE.Vector3().crossVectors(fwd, up).normalize();
+    const base = C.clone().addScaledVector(fwd, h);
+    const c1=base.clone().addScaledVector(up,w).addScaledVector(right,w);
+    const c2=base.clone().addScaledVector(up,w).addScaledVector(right,-w);
+    const c3=base.clone().addScaledVector(up,-w).addScaledVector(right,-w);
+    const c4=base.clone().addScaledVector(up,-w).addScaledVector(right,w);
+    const pts=[];
+    const segs=[[C,c1],[C,c2],[C,c3],[C,c4],[c1,c2],[c2,c3],[c3,c4],[c4,c1]];
+    for(const [a,b] of segs){pts.push(a,b);}
+    frustumGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), fMat));
+  }
+  scene.add(frustumGroup);
+
+  document.getElementById('loading').style.display='none';
+  document.getElementById('stats').textContent =
+    `${pos.count.toLocaleString()} points · ${traj.images.length} camera poses · drag=orbit, scroll=zoom`;
+
+  // frame the scene
+  camera.position.set(13, 7.5, 13);
+  controls.target.set(0,0,0);
+  window.__ready = true;
+}
+
+// ---------- flythrough ----------
+function flyCamera(){
+  const imgs = trajData.images;
+  const tM = new THREE.Matrix4();
+  // rebuild same transform as load()
+  // (stored on window for simplicity)
+  const T = window.__tM;
+  const i = Math.min(Math.floor(flyT*(imgs.length-1)), imgs.length-2);
+  const f = flyT*(imgs.length-1)-i;
+  const a = new THREE.Vector3(...imgs[i].C).applyMatrix4(T);
+  const b = new THREE.Vector3(...imgs[i+1].C).applyMatrix4(T);
+  const p = a.lerp(b, f);
+  const fwd = new THREE.Vector3(...imgs[i].fwd).lerp(new THREE.Vector3(...imgs[i+1].fwd), f).normalize();
+  const up  = new THREE.Vector3(...imgs[i].up).lerp(new THREE.Vector3(...imgs[i+1].up), f).normalize();
+  // apply rotation to fwd/up too — approximate by transforming direction with T's rotation part
+  fwd.transformDirection(T); up.transformDirection(T);
+  camera.position.copy(p);
+  camera.lookAt(p.clone().add(fwd));
+  controls.target.copy(p.clone().add(fwd.clone().multiplyScalar(2)));
+}
+
+document.getElementById('btnPlay').onclick = e=>{
+  flying=!flying;
+  e.target.classList.toggle('active',flying);
+  e.target.textContent = flying?'⏸ pause':'▶ fly trajectory';
+  if(flying && flyT>=1) flyT=0;
+};
+document.getElementById('btnFrustum').onclick = e=>{
+  frustumGroup.visible=!frustumGroup.visible; e.target.classList.toggle('active',frustumGroup.visible);
+};
+document.getElementById('btnTraj').onclick = e=>{
+  trajLine.visible=!trajLine.visible; e.target.classList.toggle('active',trajLine.visible);
+};
+let spin=false;
+document.getElementById('btnSpin').onclick = e=>{spin=!spin;e.target.classList.toggle('active',spin);};
+document.getElementById('btnReset').onclick = ()=>{
+  flying=false;document.getElementById('btnPlay').classList.remove('active');
+  document.getElementById('btnPlay').textContent='▶ fly trajectory';
+  camera.position.set(18,10,18);controls.target.set(0,0,0);
+};
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=(now-last)/1000;last=now;
+  if(flying && trajData){
+    flyT += dt / 20; // 20s flythrough
+    if(flyT>=1){flyT=1;flying=false;document.getElementById('btnPlay').classList.remove('active');
+      document.getElementById('btnPlay').textContent='▶ fly trajectory';}
+    flyCamera();
+  } else if(spin){
+    const a=0.15*dt;
+    camera.position.applyAxisAngle(new THREE.Vector3(0,1,0),a);
+  }
+  controls.update();
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(loop);
+
+load().then(()=>{
+  // recompute tM identical to load() and stash
+}).catch(err=>{
+  document.getElementById('loading').textContent='load error: '+err;
+});
+</script>
+</body>
+</html>

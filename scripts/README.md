@@ -1,0 +1,51 @@
+# The SLAM toolkit (`scripts/`)
+
+Plain Python (numpy only) + COLMAP + ffmpeg. No torch, no CUDA SDK beyond COLMAP's own.
+This is the complete toolset built for the video→3D pipeline; `docs/REPLICATE.md` shows how
+the pieces chain together.
+
+## Pipeline tools
+
+| Script | Role |
+|---|---|
+| `get_camera_metadata.py` | Parses QuickTime `meta/ilst` atoms straight from a `.mov` (no exiftool): prints `lens_model`, `focal_length.35mm_equivalent`, f-number. The input to the focal-length factor. Works by walking atom headers + payload strings; cross-check via the f-number item. |
+| `pin_camera_params.py` | Patches the camera row in a COLMAP sqlite DB (endianness-aware: reads params both ways, verifies against the expected initial fx before writing). Used to re-seed intrinsics without re-extracting features/matches. |
+| `extract_traj.py` | COLMAP TXT model (`cameras.txt` + `images.txt`) → `trajectory.json`: per-image raw quaternion/translation (for renderers), camera centers normalized for the viewer, plus refined `focal_px`, `k1`, `cx`, `cy`. Handles the OpenCV y-down convention (`up = −Rᵀe₂`). |
+| `render_flythrough.py` | Walkthrough renderer: projects the point cloud from interpolated SLAM poses with SIMPLE_RADIAL distortion, vectorized z-buffer splatting (4-offset), pipes rawvideo → ffmpeg (H.264). Quaternion hemisphere sign-correction before lerp (see PIPELINE_NOTES §5). Args: `<model_dir> <points.ply> <traj.json> <out.mp4> [W] [FPS]`. |
+| `render_drone.py` | Procedural drone shots (no recorded path): orbit/pull-back parameterized by radius, height, sweep, target drift, all smoothstep-eased. Center = least-squares ray-focus of all camera sight-lines (bbox-guarded, median fallback). `THETA0_DEG` env var sets the opening azimuth; `azimuth.py` computes the value that faces the subject. `stills` mode renders 4 check frames before committing to video. Args: `<points.ply> <traj.json> <out.mp4|-> [W] [FPS] [DUR] [stills]`. |
+| `downsample_ply.py` | PLY voxel-grid filter + random cap for web-sized clouds; strips COLMAP's normals; writes binary-little-endian PLY (x,y,z float + rgb uchar). Args: `<in.ply> <out.ply> [max_points=3M] [voxel=0.02]` (voxel 0 = cap only). |
+| `make_test_data.py` | Generates a synthetic PLY + circular trajectory to smoke-test the viewer without real data. |
+
+## Reference run-scripts (`pipeline/`)
+
+The actual shell wrappers from the session, kept as working examples (3.x syntax, fast dense
+settings, the v2 render chain):
+
+- `run_colmap3.sh` — 3.x sparse pipeline (extract → sequential match → mapper)
+- `run_colmap_fix.sh` — sparse pipeline with the metadata focal factor
+- `run_dense3.sh` / `run_dense_fast.sh` — undistort → PatchMatch (fast) → fusion
+- `run_v2.sh` — wait-for-fusion → downsample → render chain
+
+## Diagnostics (`analysis/`)
+
+The tools that cracked the case — useful when your reconstruction misbehaves:
+
+| Script | What it answers |
+|---|---|
+| `dbstats.py` | Match-pair counts + inlier distribution per pair from a COLMAP DB (healthy matching with a failing mapper ⇒ suspect intrinsics) |
+| `read_cams.py` | Dumps camera params from `cameras.bin` (verify pinned fx / refined k1) |
+| `diag_jump.py` | Keyframe smoothness (quat dots, translation/rotation steps) + interpolated render-path step scan — localizes camera whips/teleports |
+| `diag_pair.py` / `diag_q.py` / `count_flips.py` | Deep-dive on one keyframe pair: raw q/t, interpolated C sweep, sign-flip census — how the quaternion double-cover bug was proven |
+| `find_display.py` | Ray-focus (LSQ + RANSAC consensus) + density scan along a chosen sight-line — locates the subject |
+| `diag_conv.py` | Density rings around a candidate point, trajectory distance to it, densest 2u grid cells — tells you what a point actually is (hollow center? wall?) |
+| `azimuth.py` | Solves the starting azimuth (in the shot's e1/e2 basis) that faces the subject from the orbit center |
+| `compare_gauge.py` | Gauge-invariant shape comparison across two reconstructions (vertical/horizontal spread via each model's own up-vector) |
+| `check_dense.py` | Bounding box + interior still-frame renders from a dense cloud — quality check before shipping video |
+
+## Viewer (`../viewer/`)
+
+`index.html` — three.js r160 (vendored in `vendor/`, no CDN): PLY point cloud, trajectory
+line, camera frustums every 4th pose, orbit controls, ▶ fly-along-trajectory (20 s eased
+pass), auto-spin. Query params: `?ply=...&traj=...`. Must be served over HTTP (`file://`
+blocks fetch). Orientation: rotates the mean camera-up to +Y; point size adapts to cloud
+size (>1M pts → smaller).
