@@ -1,0 +1,64 @@
+# Version lineage
+
+**Policy: new renders/files get the next version number — old versions are never
+overwritten.** Every artifact family below is versioned; the repo's unversioned
+files (`results/videos/walkthrough.mp4`, etc.) are the latest versions at the time
+of their commit. Old versions remain recoverable from git history:
+`git checkout <commit> -- <path>`.
+
+## Walkthrough video — current: v3 (`results/videos/walkthrough.mp4`)
+
+| Ver | Local file | What changed |
+|---|---|---|
+| v1 | `flythrough_dense.mp4` | First render: drifted calibration (f≈915 px vs true 1333), 4 fps frames (104), fast PatchMatch → 880k cloud |
+| v2 | `flythrough_dense_v2.mp4` | Corrected calibration (f=1333.33 pinned from device metadata) + quaternion double-cover jump fix; 880k cloud |
+| **v3** | `walkthrough_v2_dense.mp4` | 3M cloud (8 fps / 208 views, high-quality PatchMatch, strict fusion, ROR filter) + gap fix (3×3 splat kernel + 3-subframe motion blur) |
+
+## Drone video — current: v4 (`results/videos/drone_centerout.mp4`)
+
+| Ver | Local file | What changed |
+|---|---|---|
+| v1 | `flythrough_drone.mp4` | Room-edge orbit, drifted calibration |
+| v2 | `flythrough_drone_v2.mp4` | Corrected calibration, still edge-start |
+| v3 | `flythrough_drone_v3.mp4` | Center-out reveal (ray-focus targeting, THETA0=324°), 880k cloud |
+| **v4** | `drone_v2_centerout.mp4` | 3M cloud + gap fix (3×3 splat + motion blur) |
+
+⚠️ Note the confusing local names: `walkthrough_v2_dense.mp4` **is** walkthrough v3,
+and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numbers.
+
+## Point clouds
+
+| Ver | File | Points | Recipe |
+|---|---|---|---|
+| v1 | `dense3/fused.ply` (repo `dense.ply` in initial commit → `40f53ad`) | 879,818 | 4 fps (104 views), PatchMatch fast 3/8/4, fusion reproj 3.0 / minpix 5 |
+| **v2** | `dense8/fused_clean.ply` → `web/dense_v2.ply` (repo `dense.ply` from `40f53ad`) | 3,152,194 (web-capped 3M) | 8 fps (208 views), PatchMatch high 4/12/5, strict fusion reproj 2.0 / minpix 6, adaptive ROR |
+
+## Sparse models + trajectories
+
+| Ver | Model | Trajectory | Notes |
+|---|---|---|---|
+| v1 | `sparsefix4/0` — 104/104 reg., track 6.8, 1.21 px | `trajectory4.json` (104 poses, 4 fps) | f pinned 1333.33 |
+| **v2** | `sparse8/0` — 208/208 reg., track 11.1, 1.24 px | `trajectory_v2.json` → repo `trajectory.json` (208 poses, 8 fps) | + raw world-coordinate `C` fix (`e0aca02`) |
+
+## Viewer
+
+| Ver | Commit | What changed |
+|---|---|---|
+| v1 | initial | Square `PointsMaterial`; trajectory misaligned (double normalization) |
+| v2 | `bf03df1` | Soft round transparent shader + size/opacity/softness GUI |
+| **v3** | `e0aca02` | Trajectory alignment fix: raw `C` + one shared cloud/trajectory transform |
+
+## Key commits
+
+- initial — first publication: walkthrough v2, drone v3, cloud v1
+- `bf03df1` — viewer v2 (soft-round shader)
+- `40f53ad` — dense v2 results (pre-gap-fix videos)
+- `e0aca02` — trajectory alignment fix (viewer v3)
+- `2edadfb` — renderer gap fix (3×3 splats + temporal supersampling)
+- `2c41e11` — gap-fixed videos (current latest: walkthrough v3, drone v4)
+
+## Naming going forward
+
+New artifacts are published with explicit version suffixes (`walkthrough_v4.mp4`,
+`drone_v5.mp4`, `dense_v3.ply`, …) and added alongside — never replacing — existing
+files. This document is updated with each release.

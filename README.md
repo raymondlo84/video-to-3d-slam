@@ -62,6 +62,7 @@ Every command, in order, with verification checkpoints: [`docs/REPLICATE.md`](do
 ```
 results/videos/          final renders (full-res + previews + hero stills)
 results/pointclouds/     dense.ply (3.15M pts), sparse.ply (76k pts), trajectory.json (208 poses)
+VERSIONS.md              version lineage per artifact family + naming policy
 viewer/                  three.js point-cloud viewer (vendored, no CDN) + index.html
 scripts/                 the SLAM toolkit — see scripts/README.md
 scripts/pipeline/        reference run-scripts from the actual session
