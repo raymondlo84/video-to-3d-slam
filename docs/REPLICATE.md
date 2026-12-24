@@ -203,8 +203,9 @@ python3 ../scripts/radius_filter.py dense/fused.ply dense/fused_clean.ply 5 12
 python3 ../scripts/downsample_ply.py dense/fused_clean.ply web/dense.ply 3000000 0.015
 # (voxel 0.015 keeps fine detail; use 0.02-0.03 for huge clouds)
 
-# 6b. text model + trajectory JSON (raw q/t for rendering, normalized C for the
-#     viewer, refined intrinsics incl. k1/cx/cy)
+# 6b. text model + trajectory JSON (raw q/t + raw world-coordinate camera centers
+#     C — the viewer applies ONE shared normalize transform to cloud and
+#     trajectory so they stay aligned — plus refined intrinsics incl. k1/cx/cy)
 mkdir -p sparse/0_txt
 $C model_converter --input_path sparse/0 --output_path sparse/0_txt --output_type TXT
 python3 ../scripts/extract_traj.py sparse/0_txt web/trajectory.json

@@ -35,7 +35,7 @@ for label, ply, traj in [("OLD f=915", "web/sparse.ply", "web/trajectory.json"),
     hor = X - np.outer(v, g)
     hr = np.hypot(hor[:,0]**2 + hor[:,1]**2 + hor[:,2]**2, 0)  # placeholder
     # proper: horizontal radius from centroid of trajectory
-    C = np.array([im["C"] for im in tj["images"]])  # normalized traj coords — NOT world!
+    C = np.array([im["C"] for im in tj["images"]])  # raw world coords (unused; cloud centroid used below)
     # use point centroid instead (points are in world coords)
     cen = np.median(X, axis=0)
     hp = X - cen

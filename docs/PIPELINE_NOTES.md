@@ -159,3 +159,24 @@ Renderer pitfall found during the rerun: `render_flythrough.py` hardcoded `src_f
 with an 8 fps trajectory the walkthrough played at **half speed (52 s instead of 26 s)**.
 Fixed by making SRC_FPS an explicit CLI argument. Sanity-check output duration against the
 source video duration — a 2× duration is the signature of this bug.
+
+## 10. Trajectory alignment contract (viewer)
+
+`extract_traj.py` writes camera centers `C` in **raw world coordinates** — the same frame
+as the point cloud. The viewer (`viewer/index.html`) applies **one** shared transform —
+rotate (mean camera-up → +Y), center on the cloud bbox, scale to ~14 units — to the cloud
+and to every trajectory `C`/frustum position, so they can never drift apart.
+
+Original bug: `extract_traj.py` pre-normalized `C` into the *trajectory's* bbox (~10 units)
+and the viewer then applied its cloud-fit transform **again** — the trajectory was
+double-scaled and double-shifted relative to the cloud, so frustums floated away from the
+scene. Compounding it, the cloud was transformed by three sequential geometry operations
+(rotate, translate, scale) while the trajectory got a separately composed matrix — those
+don't compose identically. Fix: raw `C` in the JSON + a single composed matrix
+`tM = S·T·R` applied to both. Verified with `scripts/analysis/check_traj_align.py`
+(camera centers 100% inside the cloud bbox, trajectory extent ≈ the operator's few-meter
+pan) and by visual overlay.
+
+**Rule:** trajectory-JSON `C` stays raw; all normalization lives in the renderer/viewer.
+(The video renderers never read `C` — they rebuild centers from raw q/t, so videos were
+never affected by this bug.)

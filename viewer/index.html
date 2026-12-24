@@ -92,18 +92,19 @@ async function load(){
   const R = rotMatrixToUp(meanUp(traj.images));
   const M = R || new THREE.Matrix4();
 
-  plyGeo.applyMatrix4(M);
-  // center on trajectory bbox
-  const box = new THREE.Box3().setFromBufferAttribute(plyGeo.getAttribute('position'));
+  // measure the ROTATED cloud on a probe copy (real geometry stays raw), then
+  // build ONE transform matrix (rotate -> center -> scale) applied identically
+  // to the cloud and to every trajectory C (raw coords) so they stay aligned.
+  const probe = plyGeo.clone();
+  probe.applyMatrix4(M);
+  const box = new THREE.Box3().setFromBufferAttribute(probe.getAttribute('position'));
   const ctr = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const s = 14 / Math.max(size.x, size.y, size.z);
-  plyGeo.translate(-ctr.x,-ctr.y,-ctr.z);
-  plyGeo.scale(s,s,s);
-  const centerOffset = ctr.clone().multiplyScalar(-s); // world->viewer shift
-  // apply same shift+scale to trajectory
-  const tM = new THREE.Matrix4().makeTranslation(-ctr.x,-ctr.y,-ctr.z).scale(new THREE.Vector3(s,s,s));
-  if(R) tM.premultiply(R);
+  const tM = new THREE.Matrix4().makeScale(s, s, s)
+    .multiply(new THREE.Matrix4().makeTranslation(-ctr.x, -ctr.y, -ctr.z))
+    .multiply(M);
+  plyGeo.applyMatrix4(tM);
   window.__tM = tM;
 
   const pos = plyGeo.getAttribute('position');

@@ -70,17 +70,18 @@ for c in cams.values():
             cx0, cy0 = c["params"][2], c["params"][3]
         break
 
-# scale scene for viewer: center + normalize
-import statistics
+# trajectory bbox stats — informational only. C is written RAW (same coordinate
+# system as the point cloud); the viewer applies its own normalization to cloud
+# and trajectory identically. (C used to be pre-normalized here, which the
+# viewer then transformed AGAIN -> misaligned trajectory.)
 xs = [im["C"][0] for im in images]; ys = [im["C"][1] for im in images]; zs = [im["C"][2] for im in images]
 center = [(min(xs)+max(xs))/2, (min(ys)+max(ys))/2, (min(zs)+max(zs))/2]
 extent = max(max(xs)-min(xs), max(ys)-min(ys), max(zs)-min(zs)) or 1.0
-scale = 10.0 / extent  # normalize trajectory to ~10 units
+scale = 10.0 / extent
 
 traj = []
 for im in images:
-    Cn = [(im["C"][i]-center[i])*scale for i in range(3)]
-    traj.append({"name": im["name"], "C": Cn, "fwd": im["fwd"], "up": im["up"],
+    traj.append({"name": im["name"], "C": im["C"], "fwd": im["fwd"], "up": im["up"],
                  "q": im["q"], "t": im["t"]})
 
 json.dump({"images": traj, "scale": scale, "center": center, "focal_px": focal,
