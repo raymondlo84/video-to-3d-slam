@@ -126,3 +126,36 @@ Requirements: start the orbit at the scene's visual center. Candidates and why e
 - **Per-frame intrinsics check** for multi-lens videos (lens switches mid-clip would break the
   single-camera model silently).
 - For long video: sequential matching + vocabulary-tree loop closure instead of exhaustive.
+
+## 9. The density rerun (v2)
+
+The first dense pass (4 fps frames, PatchMatch fast settings 3/8/4, fusion reproj 3.0 /
+minpix 5) produced 879,818 points — but was markedly sparse in the view across the hollow
+atrium center (t≈13–14 s): far walls 15–25 u away received few triangulation hits, and crowd
+ghosts plus speckle cluttered the frame ("near-total black field, no continuous geometry").
+
+Rerun recipe (`scripts/pipeline/run_dense_v2.sh`):
+
+- **8 fps frames (208 views)** — twice the baseline samples → more triangulation rays on
+  distant surfaces.
+- **High-quality PatchMatch (window_radius 4, num_samples 12, num_iterations 5)** — ~3.3×
+  the work of the fast settings; fills depth holes on low-texture surfaces.
+- **Strict fusion (max_reproj_error 2.0, min_num_pixels 6)** — crowd-ghost points are
+  depth-inconsistent across views, so they fail the tighter test and are dropped before the
+  cloud is even built.
+- **Adaptive radius outlier removal** (`scripts/radius_filter.py`) — self-calibrates the
+  neighbor radius so the median neighbor count ≈ 12, drops points with < 5 neighbors:
+  4,851 isolated specks removed, 99.8% of real geometry kept.
+- Focal length + k1 pinned (same recipe as §3).
+
+Results: **3,157,045 fused points (3.6×)**, 208/208 registered, mean track length 6.8 →
+**11.1**, reprojection error 1.24 px. At the previously worst pose (t=13.5 s): 244,906 →
+**744,853 visible points per frame (3.0×)** — measured by projecting both clouds from the
+identical pose (`scripts/analysis/compare_density_13s.py`). Remaining artifacts: faint
+speckle on shadowed walls and residual ghosting where crowds occluded surfaces — inherent
+to unmasked dynamic scenes (§8).
+
+Renderer pitfall found during the rerun: `render_flythrough.py` hardcoded `src_fps = 4.0`;
+with an 8 fps trajectory the walkthrough played at **half speed (52 s instead of 26 s)**.
+Fixed by making SRC_FPS an explicit CLI argument. Sanity-check output duration against the
+source video duration — a 2× duration is the signature of this bug.

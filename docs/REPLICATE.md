@@ -4,7 +4,8 @@ Complete end-to-end flow: fresh Spark → input video → SLAM trajectory → de
 
 **Target hardware/software (what this was built and timed on):** NVIDIA DGX Spark (GB10, aarch64, 128 GB unified memory), Ubuntu 24.04, CUDA 13.0 (`/usr/local/cuda`), ffmpeg, python3 + numpy. Works on any Linux box with an NVIDIA GPU; timings will differ.
 
-**Total compute for a 26 s clip (~104 frames @ 1920 px):** ≈ 35 minutes.
+**Total compute for a 26 s clip (~208 frames @ 1920 px):** ≈ 2 h for the high-quality
+dense pass (≈ 35 min for a fast preview pass at 4 fps / fast PatchMatch settings).
 
 ---
 
@@ -49,13 +50,15 @@ Verify GPU SIFT works later in Step 4a; if CUDA errors appear, fall back to
 
 ```bash
 mkdir -p work/frames && cd work
-ffmpeg -v error -i /path/to/input.mov -vf "fps=4,scale=1920:-2" -q:v 2 frames/%05d.jpg
-ls frames | wc -l    # ~4 frames per second of video; 26 s → 104
+ffmpeg -v error -i /path/to/input.mov -vf "fps=8,scale=1920:-2" -q:v 2 frames/%05d.jpg
+ls frames | wc -l    # ~8 frames per second of video; 26 s → ~208
 ```
 
 Notes:
-- **4 fps** gives ample overlap for short clips. For longer videos, lower fps or use
-  `sequential_matcher` instead of exhaustive (Step 4b).
+- **8 fps** is the density sweet spot: twice the views of 4 fps means far more
+  triangulation hits on distant/low-texture surfaces (the densest gains show up
+  exactly where a hollow room's far walls are seen through open space). For longer
+  videos, lower fps or use `sequential_matcher` instead of exhaustive (Step 4b).
 - **1920 px width** keeps GPU SIFT fast and memory small. Keep the aspect ratio exact
   (`scale=1920:-2`) — intrinsics are derived from this width.
 
@@ -153,42 +156,59 @@ $C image_undistorter --image_path frames --input_path sparse/0 \
 #     process still exits 0, and fusion emits a ~229-byte empty PLY.
 mkdir -p dense/undist/stereo/depth_maps dense/undist/stereo/consistency_graphs
 
-# 5c. GPU PatchMatch — fast visualization-grade settings (~4x faster than
-#     defaults; quality is ample for point-cloud rendering)
+# 5c. GPU PatchMatch — HIGH-quality settings for the final cloud (window 4,
+#     12 samples, 5 iterations ≈ 3.3× the work of fast settings; use defaults
+#     5/15/5 if you have the time). The fast 3/8/4 settings leave depth holes
+#     on low-texture surfaces (far walls, blown-out windows).
 $C patch_match_stereo --workspace_path dense/undist \
     --PatchMatchStereo.max_image_size 1920 --PatchMatchStereo.gpu_index 0 \
-    --PatchMatchStereo.window_radius 3 --PatchMatchStereo.num_samples 8 \
-    --PatchMatchStereo.num_iterations 4
-# verify: watch "Sweep"/"Iteration" lines; ~6-12 s per image; depth_maps/ fills up
+    --PatchMatchStereo.window_radius 4 --PatchMatchStereo.num_samples 12 \
+    --PatchMatchStereo.num_iterations 5
+# verify: watch "Sweep"/"Iteration" lines; depth_maps/ fills up
 
-# 5d. fuse depth maps into one colored cloud
+# 5d. fuse depth maps into one colored cloud — STRICT settings to drop
+#     crowd-ghost points (depth-inconsistent across views → high reprojection error)
 $C stereo_fusion --workspace_path dense/undist --output_path dense/fused.ply \
-    --StereoFusion.min_num_pixels 5 --StereoFusion.max_reproj_error 3.0
+    --StereoFusion.min_num_pixels 6 --StereoFusion.max_reproj_error 2.0
 ```
 
 **Verification checkpoint:**
 
 ```bash
 ls -la dense/fused.ply        # must be tens of MB, NOT ~229 bytes
-grep -E "Number of fused points" <your log>   # expect 10^5..10^6
+grep -E "Number of fused points" <your log>   # expect 10^6 for an 8fps run
 ```
 
 If fused.ply is tiny: the depth_maps directory was missing in 5b, or fusion filtered
 everything (raise `--StereoFusion.max_reproj_error`).
 
+### Step 5b — radius outlier removal (recommended)
+
+Even with strict fusion, isolated specks and floaters survive (motion-blur mismatch,
+reflective surfaces). `scripts/radius_filter.py` removes them adaptively — it
+self-calibrates the neighbor radius so the median neighbor count on a subsample is
+~`target`, then drops points with fewer than `min_neighbors` neighbors in that
+radius. No per-scene magic constants:
+
+```bash
+python3 ../scripts/radius_filter.py dense/fused.ply dense/fused_clean.ply 5 12
+# verify: prints "ROR: kept X / Y (Z%), removed N" — expect 97-99.9% kept
+```
+
 ### Step 6 — export assets for viewer & renderers
 
 ```bash
 # 6a. downsample/cap the cloud for the web viewer (voxel filter + random cap)
-python3 ../scripts/downsample_ply.py dense/fused.ply web/dense.ply 3000000 0.0
-# (voxel 0 = keep all points under the cap; use e.g. 0.02 for huge clouds)
+#     — feed it the ROR-filtered cloud from Step 5b
+python3 ../scripts/downsample_ply.py dense/fused_clean.ply web/dense.ply 3000000 0.015
+# (voxel 0.015 keeps fine detail; use 0.02-0.03 for huge clouds)
 
 # 6b. text model + trajectory JSON (raw q/t for rendering, normalized C for the
 #     viewer, refined intrinsics incl. k1/cx/cy)
 mkdir -p sparse/0_txt
 $C model_converter --input_path sparse/0 --output_path sparse/0_txt --output_type TXT
 python3 ../scripts/extract_traj.py sparse/0_txt web/trajectory.json
-# verify: prints "wrote ...: 104 images ... focal=1333.33 k1=..."
+# verify: prints "wrote ...: 208 images ... focal=1333.33 k1=..."
 ```
 
 ### Step 7 — render the videos
@@ -197,16 +217,20 @@ Both renderers are pure numpy (z-buffer splatting, SIMPLE_RADIAL distortion appl
 quaternion hemisphere-safe interpolation) piped as rawvideo into ffmpeg.
 
 ```bash
-# 7a. walkthrough — replays the ORIGINAL camera path (smoothed via pose interpolation)
+# 7a. walkthrough — replays the ORIGINAL camera path (smoothed via pose interpolation).
+#     The last arg is the EXTRACTION fps of your frames (8 for the Step-2 setting) —
+#     it sets the playback timeline; wrong value = wrong video duration.
 python3 ../scripts/render_flythrough.py sparse/0_txt web/dense.ply web/trajectory.json \
-    walkthrough.mp4 1280 24
-# ~5 min for 624 frames @ 720p. Verify: ffprobe duration ≈ video duration;
-# extract a frame at time t and compare composition against the original frame at t.
+    walkthrough.mp4 1280 24 8
+# ~5-10 min for 624 frames @ 720p with a 3M-point cloud. Verify: ffprobe duration
+# ≈ input video duration (26 s); extract a frame at time t and compare composition
+# against the original frame at t.
 
 # 7b. drone center-out reveal — procedural orbit starting at the scene's visual center
 # First find where the sight-lines converge and where the subject sits:
 python3 ../scripts/analysis/find_display.py     # ray-focus + density scan (prints candidates)
-python3 ../scripts/analysis/azimuth.py          # prints THETA0 to face the subject from center
+python3 ../scripts/analysis/azimuth.py web/trajectory.json 160   # 8fps: t=20s anchor -> kf 160
+# prints THETA0 to face the subject from center (scales with your frame count)
 # then render (THETA0_DEG from azimuth.py; stills first to check composition!):
 THETA0_DEG=324 python3 ../scripts/render_drone.py web/dense.ply web/trajectory.json - 640 24 26 stills
 # inspect /tmp/drone_still_0.jpg ... then full render:
@@ -326,16 +350,21 @@ viewer. Expect it to hit and fix the documented pitfalls (they're all in the ski
 13. **Dynamic crowds = ghost streaks** radiating from the focus of expansion. Mitigation: mention it, filter outliers, or mask dynamic objects before reconstruction.
 14. **Verify geometry by rendering**: render the frame at time t from the reconstruction and compare composition against the original frame at t. Self-consistent reprojection error does NOT prove correct intrinsics — both drifted and pinned models fit 2D data; physics + metadata is the tiebreaker.
 
-## Measured timings (GB10, 104 frames @ 1920×1080, 26 s clip)
+## Measured timings (GB10, 208 frames @ 1920×1080, 26 s clip, high-quality dense pass)
+
+Measured with a concurrent GPU workload (inference server sharing the GPU); a dedicated
+GPU will be faster. The fast-settings preview pass (4 fps, PatchMatch 3/8/4) cuts the
+dense stages to ~15 min total at ~1/3.6 the density.
 
 | Stage | Time |
 |---|---|
-| Frame extraction (ffmpeg) | ~5 s |
-| GPU SIFT feature extraction | 16 s |
-| Exhaustive matching (5,356 pairs, GPU) | 66 s |
-| Mapper → 104/104 registered | ~4.5 min |
-| PatchMatch dense (fast settings, GPU) | ~12 min |
-| Stereo fusion | ~40 s |
-| Walkthrough render (624 fr, 720p, CPU) | ~5 min |
-| Drone render (624 fr, 720p, CPU) | ~5 min |
-| Viewer load (880k pts, browser) | instant |
+| Frame extraction (ffmpeg, 8 fps) | ~10 s |
+| GPU SIFT feature extraction | ~20 s |
+| Exhaustive matching (21,528 pairs, GPU) | ~6 min |
+| Mapper → 208/208 registered | ~28 min |
+| PatchMatch dense (high quality 4/12/5, GPU) | ~83 min |
+| Stereo fusion (strict) | ~2 min |
+| Radius outlier filter | ~1 min |
+| Walkthrough render (624 fr, 720p, 3M pts, CPU) | ~10 min |
+| Drone render (624 fr, 720p, CPU) | ~8 min |
+| Viewer load (3M pts, browser) | instant |

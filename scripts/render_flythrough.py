@@ -10,6 +10,7 @@ import numpy as np
 model_dir, ply_path, traj_path, out_path = sys.argv[1:5]
 W = int(sys.argv[5]) if len(sys.argv) > 5 else 1280
 FPS = int(sys.argv[6]) if len(sys.argv) > 6 else 24
+SRC_FPS = float(sys.argv[7]) if len(sys.argv) > 7 else 4.0  # extraction fps of the trajectory
 
 # ---------- PLY parser (binary little endian, COLMAP style) ----------
 def load_ply(path, max_points=None):
@@ -90,7 +91,7 @@ ffm = subprocess.Popen(
 
 n = len(imgs)
 # render every k-th source frame to hit target fps of source timeline
-src_fps = 4.0  # frames were extracted at 4 fps
+src_fps = SRC_FPS  # frames were extracted at this fps (4.0 for old traj, 8.0 for v2)
 step = src_fps / FPS  # source frames per output frame
 total_out = int(n / step)
 print(f'rendering {total_out} frames @ {W}x{H} {FPS}fps', flush=True)

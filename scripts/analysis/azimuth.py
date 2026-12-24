@@ -1,7 +1,13 @@
-import json
+import json, sys
 import numpy as np
 
-tj = json.load(open("web/trajectory4.json"))
+# usage: azimuth.py [trajectory.json] [display_anchor_keyframe]
+#   display_anchor_keyframe = the keyframe where the subject was centered in frame
+#   (index scales with extraction fps: t=20s -> 80 at 4fps, 160 at 8fps)
+TRAJ = sys.argv[1] if len(sys.argv) > 1 else "web/trajectory.json"
+KF = int(sys.argv[2]) if len(sys.argv) > 2 else 80
+
+tj = json.load(open(TRAJ))
 imgs = tj["images"]
 
 def quat_to_R(q):
@@ -31,8 +37,9 @@ ref = np.array([1.0, 0, 0]) if abs(g[0]) < 0.9 else np.array([0, 1.0, 0])
 e1 = np.cross(g, ref); e1 /= np.linalg.norm(e1)
 e2 = np.cross(g, e1);  e2 /= np.linalg.norm(e2)
 
-# display anchor: kf80 (t=20s) sight-line at s=11.5 (density jump 70->1128 pts)
-C80, d80 = Cs[80], Ds[80]
+# display anchor: keyframe KF (subject centered in frame) sight-line at s=11.5
+# (density scan shows the jump 70->1128 pts at that distance)
+C80, d80 = Cs[KF], Ds[KF]
 disp = C80 + 11.5 * d80
 print("focus:", np.round(focus, 2))
 print("display anchor:", np.round(disp, 2))

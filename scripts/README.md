@@ -11,7 +11,8 @@ the pieces chain together.
 | `get_camera_metadata.py` | Parses QuickTime `meta/ilst` atoms straight from a `.mov` (no exiftool): prints `lens_model`, `focal_length.35mm_equivalent`, f-number. The input to the focal-length factor. Works by walking atom headers + payload strings; cross-check via the f-number item. |
 | `pin_camera_params.py` | Patches the camera row in a COLMAP sqlite DB (endianness-aware: reads params both ways, verifies against the expected initial fx before writing). Used to re-seed intrinsics without re-extracting features/matches. |
 | `extract_traj.py` | COLMAP TXT model (`cameras.txt` + `images.txt`) → `trajectory.json`: per-image raw quaternion/translation (for renderers), camera centers normalized for the viewer, plus refined `focal_px`, `k1`, `cx`, `cy`. Handles the OpenCV y-down convention (`up = −Rᵀe₂`). |
-| `render_flythrough.py` | Walkthrough renderer: projects the point cloud from interpolated SLAM poses with SIMPLE_RADIAL distortion, vectorized z-buffer splatting (4-offset), pipes rawvideo → ffmpeg (H.264). Quaternion hemisphere sign-correction before lerp (see PIPELINE_NOTES §5). Args: `<model_dir> <points.ply> <traj.json> <out.mp4> [W] [FPS]`. |
+| `render_flythrough.py` | Walkthrough renderer: projects the point cloud from interpolated SLAM poses with SIMPLE_RADIAL distortion, vectorized z-buffer splatting (4-offset), pipes rawvideo → ffmpeg (H.264). Quaternion hemisphere sign-correction before lerp (see PIPELINE_NOTES §5). Args: `<model_dir> <points.ply> <traj.json> <out.mp4> [W] [FPS] [SRC_FPS]` — SRC_FPS (default 4.0) is the frame-extraction rate and sets the playback timeline; pass 8 for 8fps trajectories. |
+| `radius_filter.py` | Adaptive radius outlier removal: self-calibrates the neighbor radius (median nb-count ≈ target on a subsample), drops points with < min_neighbors neighbors. Kills isolated specks/floaters without per-scene constants. Args: `<in.ply> <out.ply> [min_neighbors=5] [target=12]`. |
 | `render_drone.py` | Procedural drone shots (no recorded path): orbit/pull-back parameterized by radius, height, sweep, target drift, all smoothstep-eased. Center = least-squares ray-focus of all camera sight-lines (bbox-guarded, median fallback). `THETA0_DEG` env var sets the opening azimuth; `azimuth.py` computes the value that faces the subject. `stills` mode renders 4 check frames before committing to video. Args: `<points.ply> <traj.json> <out.mp4|-> [W] [FPS] [DUR] [stills]`. |
 | `downsample_ply.py` | PLY voxel-grid filter + random cap for web-sized clouds; strips COLMAP's normals; writes binary-little-endian PLY (x,y,z float + rgb uchar). Args: `<in.ply> <out.ply> [max_points=3M] [voxel=0.02]` (voxel 0 = cap only). |
 | `make_test_data.py` | Generates a synthetic PLY + circular trajectory to smoke-test the viewer without real data. |
@@ -24,6 +25,8 @@ settings, the v2 render chain):
 - `run_colmap3.sh` — 3.x sparse pipeline (extract → sequential match → mapper)
 - `run_colmap_fix.sh` — sparse pipeline with the metadata focal factor
 - `run_dense3.sh` / `run_dense_fast.sh` — undistort → PatchMatch (fast) → fusion
+- `run_dense_v2.sh` — **the final dense recipe**: 8fps frames → high-quality PatchMatch
+  (4/12/5) → strict fusion (reproj 2.0, minpix 6) → ROR filter → web export + trajectory
 - `run_v2.sh` — wait-for-fusion → downsample → render chain
 
 ## Diagnostics (`analysis/`)
