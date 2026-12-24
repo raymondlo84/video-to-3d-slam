@@ -123,6 +123,10 @@ def pose(t):
     target = center + g * tz
     return pos, target
 
+# 3x3 splat kernel (was a 2x2 block): every point covers 9 px -> far fewer
+# single-pixel holes between dots during camera motion.
+K3 = [(dx, dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+
 # ---------- intrinsics ----------
 fx = traj['focal_px'] * (W / 1920.0); fy = fx
 K1 = traj.get('k1', 0.0)
@@ -155,9 +159,9 @@ def render_frame(pos, target):
         uu, vv, zz = u[idx], v[idx], z[idx]
         pix = vv * W + uu
         zbuf = np.full(H * W, np.inf)
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        for dx, dy in K3:
             np.minimum.at(zbuf, pix + dy * W + dx, zz)
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        for dx, dy in K3:
             p2 = pix + dy * W + dx
             keep = zz <= zbuf[p2] + 1e-9
             frame.reshape(-1, 3)[p2[keep]] = C[idx[keep]]
@@ -187,13 +191,22 @@ ffm = subprocess.Popen(
      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out_path],
     stdin=subprocess.PIPE)
 print(f"rendering {N} frames @ {W}x{H} {FPS}fps, {DUR}s", flush=True)
+# Temporal supersampling: S jittered sub-poses per output frame, averaged ->
+# motion blur. Kills speckle strobing during fast orbit and fills coverage
+# gaps with neighboring-pose samples (what a real camera shutter does).
+S = int(os.environ.get("TEMPORAL_S", "3"))
 for i in range(N):
-    t = i / (N - 1)
-    pos, target = pose(t)
-    fr, n = render_frame(pos, target)
+    acc = np.zeros((H, W, 3), np.float32)
+    nvis = 0
+    for s in range(S):
+        t = min((i + (s + 0.5) / S) / (N - 1), 1.0)
+        pos, target = pose(t)
+        fr, nvis = render_frame(pos, target)
+        acc += fr
+    fr = (acc / S).astype(np.uint8)
     ffm.stdin.write(fr.tobytes())
     if i % 48 == 0:
-        print(f"  frame {i}/{N} ({n:,} pts)", flush=True)
+        print(f"  frame {i}/{N} ({nvis:,} pts)", flush=True)
 ffm.stdin.close()
 ffm.wait()
 print("done ->", out_path, flush=True)

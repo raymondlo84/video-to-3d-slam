@@ -4,7 +4,7 @@
 Usage: python3 render_flythrough.py <model_dir> <points.ply> <traj.json> <out.mp4> [width] [fps]
 Traj json must contain per-image q (quat w,x,y,z), t (vec3), and focal_px at 1920 width.
 """
-import json, sys, subprocess, math
+import json, sys, subprocess, math, os
 import numpy as np
 
 model_dir, ply_path, traj_path, out_path = sys.argv[1:5]
@@ -83,21 +83,21 @@ def pose_at(sf):
     t = t0 * (1 - f) + t1 * f
     return q, t
 
-ffm = subprocess.Popen(
-    ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
-     '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out_path],
-    stdin=subprocess.PIPE)
-
 n = len(imgs)
 # render every k-th source frame to hit target fps of source timeline
 src_fps = SRC_FPS  # frames were extracted at this fps (4.0 for old traj, 8.0 for v2)
 step = src_fps / FPS  # source frames per output frame
 total_out = int(n / step)
-print(f'rendering {total_out} frames @ {W}x{H} {FPS}fps', flush=True)
+# Temporal supersampling: S jittered sub-poses per output frame, averaged ->
+# motion blur. Kills the speckle strobing that makes gaps glaring when the
+# camera pans fast, and fills coverage gaps with neighboring-pose samples.
+S = int(os.environ.get("TEMPORAL_S", "3"))
+# 3x3 splat kernel (was a 2x2 block): every point covers 9 px -> far fewer
+# single-pixel holes between dots.
+K3 = [(dx, dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
 
-for oi in range(total_out):
-    sf = min(oi * step, n - 1.001)
+def render_sub(sf):
+    """One sub-frame at source index sf; 3x3 splat, nearest-depth z-buffer."""
     q, t = pose_at(sf)
     R = quat_to_R(q)
     Xc = X @ R.T + t
@@ -113,16 +113,45 @@ for oi in range(total_out):
     frame = np.zeros((H, W, 3), np.uint8)
     if len(idx):
         uu, vv, zz = u[idx], v[idx], z[idx]
-        cols = C[idx]
         pix = vv * W + uu
         zbuf = np.full(H * W, np.inf)
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        for dx, dy in K3:
             np.minimum.at(zbuf, pix + dy * W + dx, zz)
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        for dx, dy in K3:
             p2 = pix + dy * W + dx
             keep = zz <= zbuf[p2] + 1e-9
-            kk = idx[keep]
-            frame.reshape(-1, 3)[p2[keep]] = C[kk]
+            frame.reshape(-1, 3)[p2[keep]] = C[idx[keep]]
+    return frame
+
+print(f'rendering {total_out} frames @ {W}x{H} {FPS}fps, S={S} sub-frames, 3x3 splats', flush=True)
+
+TEST = os.environ.get("TEST_FRAMES")
+if TEST:
+    for oi in [int(x) for x in TEST.split(",")]:
+        acc = np.zeros((H, W, 3), np.float32)
+        for s in range(S):
+            acc += render_sub(min((oi + (s + 0.5) / S) * step, n - 1.001))
+        fr = (acc / S).astype(np.uint8)
+        ppm = f"/tmp/test_wf_{oi}.ppm"
+        with open(ppm, 'wb') as f:
+            f.write(f"P6\n{W} {H}\n255\n".encode())
+            f.write(fr.tobytes())
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', ppm, '-q:v', '3',
+                        f"/tmp/test_wf_{oi}.jpg"], check=True)
+        print(f"saved /tmp/test_wf_{oi}.jpg", flush=True)
+    sys.exit(0)
+
+ffm = subprocess.Popen(
+    ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
+     '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out_path],
+    stdin=subprocess.PIPE)
+
+for oi in range(total_out):
+    acc = np.zeros((H, W, 3), np.float32)
+    for s in range(S):
+        acc += render_sub(min((oi + (s + 0.5) / S) * step, n - 1.001))
+    frame = (acc / S).astype(np.uint8)
     ffm.stdin.write(frame.tobytes())
     if oi % 48 == 0:
         print(f'  frame {oi}/{total_out}', flush=True)
