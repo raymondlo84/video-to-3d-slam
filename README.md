@@ -1,6 +1,6 @@
 # video-to-3d-slam
 
-**Handheld video → dense 3D reconstruction via monocular SLAM, entirely on one DGX Spark (GB10). No cloud, no LiDAR, no depth sensor — one RGB camera, open-source tools, and a numpy z-buffer renderer.**
+**Handheld video → dense 3D reconstruction via monocular SLAM, entirely on one DGX Spark (GB10). No cloud, no LiDAR, no depth sensor — one RGB camera, open-source tools, and a z-buffer renderer — numpy, or ~20× faster on GPU via cupy.**
 
 ![opening frame of the drone shot: the holiday display centered at scene center](results/videos/img4773/hero_drone.jpg)
 
@@ -56,7 +56,7 @@ Every command, in order, with verification checkpoints: [`docs/REPLICATE.md`](do
 4. `feature_extractor` (with the factor) → `exhaustive_matcher` (GPU) → `mapper` **with focal length pinned** → verify 100% registration
 5. Dense: `image_undistorter` → `mkdir stereo/depth_maps` (COLMAP won't!) → `patch_match_stereo` (**high quality**: window 4 / 12 samples / 5 iters, GPU) → `stereo_fusion` (**strict**: reproj 2.0, min 6 views) → `radius_filter.py` (adaptive outlier removal)
 6. Export: downsample PLY for the web + `extract_traj.py` → trajectory JSON (raw q/t for rendering, intrinsics included)
-7. Render: `render_flythrough.py` (original path; pass the extraction fps as the last arg!) and `render_drone.py` (procedural orbit, azimuth solved from the ray-focus)
+7. Render: `render_flythrough.py` (original path; pass the extraction fps as the last arg!) — or its GPU port `render_flythrough_gpu.py` (cupy: identical output, ~20× faster) — and `render_drone.py` (procedural orbit, azimuth solved from the ray-focus)
 8. Serve `viewer/` over HTTP (systemd user service) → orbit/fly on desktop or phone over the LAN
 
 ## Replicate on another DGX Spark — including the Qwen4 agent path
@@ -92,4 +92,4 @@ setup/hermes-skill/      the video-to-3d agent skill
 
 ## Toolkit
 
-Everything is plain Python (numpy only) + COLMAP + ffmpeg. No torch, no GPU SDK beyond what COLMAP brings. Built and measured on a DGX Spark (GB10, 128 GB unified memory, CUDA 13.0, Ubuntu 24.04).
+Everything is plain Python (numpy only) + COLMAP + ffmpeg. No torch, no GPU SDK beyond what COLMAP brings — with one optional exception: `scripts/render_flythrough_gpu.py` renders ~20× faster on the GPU using `cupy` (a single pip package in an isolated venv; aarch64 + CUDA 13 wheels exist for GB10/sm_121, where torch's aarch64 CUDA wheels are cu126-only and predate Blackwell). Built and measured on a DGX Spark (GB10, 128 GB unified memory, CUDA 13.0, Ubuntu 24.04).

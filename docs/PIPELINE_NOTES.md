@@ -216,3 +216,30 @@ ghost tail stretching to 24u; cutting at 13.0 (P99.5) removed 23,046 far ghosts 
 zero visible geometry loss (walls/ceiling sit inside 13u); the stricter ROR removed
 another 74,101 specks. Same-timeline QA frame went "rough" → "decent". Web cloud
 exported as `dense_v3.ply` (v2 kept per the no-overwrite rule).
+
+## 12. GPU renderer (cupy) — same output, ~20× faster
+
+The numpy walkthrough renderer runs ~1.2 s/frame at 720p with S=3 temporal supersampling
+(3M points, 3×3 splat); the 132 s Dec-24 video needed ~63 min. The bottleneck is the
+scatter/z-buffer (`np.minimum.at` across 9 splat offsets), not the projection.
+
+`scripts/render_flythrough_gpu.py` ports it to GPU with **cupy** — same CLI, same output
+semantics: projection math, SIMPLE_RADIAL distortion, truncating int casts, 3×3 splat,
+S-sub-frame averaging and the x264 pipe are line-for-line equivalent, and the PLY
+subsample keeps seed 0 / 3M cap so both renderers see identical points.
+
+- **Z-buffer on GPU**: one CUDA kernel `atomicMin`s packed uint64 keys — high 32 bits:
+  float32 depth (positive floats are order-preserving as bit-patterns), low 32 bits:
+  point index — so the minimum key IS the nearest-depth splat (ties → lowest index); a
+  second kernel unpacks colors. No sorting, no per-offset passes.
+- **Parity gate** (run this before trusting any port): render the same frames both ways,
+  compare PPMs. Verified on k1=0 (img4773) AND k1=−0.0324 (img4809) scenes: mean |Δ| =
+  0.0000, ≤0.001% of pixels off by >2 (single-pixel deltas 2–33 at depth ties — numpy
+  keeps the last writer within a 1e-9 tolerance rewrite, GPU keeps the lowest index;
+  visually identical).
+- **Speed**: 61 ms/frame (16.5 fps) vs ~1200 ms → ~20×; the 132 s video renders in ~4 min.
+- **Platform note (GB10/aarch64)**: use `cupy-cuda13x` — aarch64 cp312–cp315 wheels,
+  bundled CUDA 13 runtime, NVRTC JIT covers sm_121 (Blackwell). torch is not an option:
+  the PyTorch index's only aarch64 CUDA wheels are cu126 (max sm_90, pre-Blackwell).
+  Install into an isolated venv (`python3 -m venv gpu-env`) — never system packages.
+- The numpy renderer stays as the zero-dependency fallback and the parity reference.

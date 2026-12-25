@@ -22,6 +22,20 @@ nvcc --version | tail -1                               # CUDA toolkit (for COLMA
 
 If numpy is missing: `pip install numpy` (or your distro's package).
 
+Optional — the GPU walkthrough renderer (~20× faster; parity-verified, used in Step 7a-alt).
+One package in an isolated venv; no system packages touched:
+
+```bash
+python3 -m venv ~/gpu-env
+~/gpu-env/bin/pip install cupy-cuda13x
+~/gpu-env/bin/python -c "import cupy; p = cupy.cuda.runtime.getDeviceProperties(0); print(p['name'], p['major'], p['minor'])"
+```
+
+On GB10/aarch64 use **cupy-cuda13x**: aarch64 wheels exist (cp312–cp315), the wheel
+bundles the CUDA 13 runtime, and NVRTC JIT covers sm_121 (Blackwell). Do not reach for
+torch here — the PyTorch index's only aarch64 CUDA wheels are cu126 (pre-Blackwell,
+max sm_90) and won't run on GB10.
+
 ### Step 1 — install COLMAP 3.11 (no root required)
 
 **Use COLMAP 3.11, NOT 4.x.** The conda-forge 4.2.1 build's incremental mapper collapses on
@@ -248,6 +262,13 @@ python3 ../scripts/render_flythrough.py sparse/0_txt web/dense.ply web/trajector
 # ~5-10 min for 624 frames @ 720p with a 3M-point cloud. Verify: ffprobe duration
 # ≈ input video duration (26 s); extract a frame at time t and compare composition
 # against the original frame at t.
+
+# 7a-alt. GPU renderer — identical CLI and output semantics, ~20x faster
+#         (61 ms/frame vs ~1200 ms @ 720p, S=3, 3M pts): 624 frames in ~40 s.
+#         Parity-verified vs the numpy renderer: mean abs diff 0.0000, <=0.001%
+#         of pixels off by >2 (z-buffer depth-tie breaks only). Needs the Step-0 venv.
+~/gpu-env/bin/python ../scripts/render_flythrough_gpu.py sparse/0_txt web/dense.ply \
+    web/trajectory.json walkthrough.mp4 1280 24 8
 
 # 7b. drone center-out reveal — procedural orbit starting at the scene's visual center
 # First find where the sight-lines converge and where the subject sits:
