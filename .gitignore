@@ -12,3 +12,8 @@ logs/
 __pycache__/
 *.pyc
 .DS_Store
+
+# large binaries live on the results server (~/slam3d/results, tailscale :8770) — never commit
+*.mp4
+*.mov
+results/pointclouds/dense*.ply

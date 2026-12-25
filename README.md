@@ -12,15 +12,30 @@ Input: `IMG_4773.mov` — 26 s, 4K24 handheld iPhone clip of a crowded, Christma
 |---|---|
 | Sparse SLAM/SfM | **208/208 frames registered** (8 fps extraction), 76,185 points, 846,557 observations, mean track length **11.1**, **1.24 px** reprojection error (focal length + k1 pinned from device metadata) |
 | Dense MVS | **3,157,045 fused points** (high-quality PatchMatch, strict fusion), 3,152,194 after adaptive radius-outlier filtering — **3.6× denser** than the first-pass cloud |
-| Walkthrough video | original camera path replayed from the reconstruction — [`results/videos/walkthrough.mp4`](results/videos/walkthrough.mp4) (1280×720, 24 fps) |
-| Drone video | center-out reveal: starts at the scene's visual center facing the display, pulls back 5u→27u through a 300° orbit — [`results/videos/drone_centerout.mp4`](results/videos/drone_centerout.mp4) |
+| Walkthrough video | original camera path replayed from the reconstruction — [walkthrough.mp4](http://100.86.175.109:8770/img4773/walkthrough.mp4) (1280×720, 24 fps; results server) |
+| Drone video | center-out reveal: starts at the scene's visual center facing the display, pulls back 5u→27u through a 300° orbit — [drone_centerout.mp4](http://100.86.175.109:8770/img4773/drone_centerout.mp4) (results server) |
 | Interactive viewer | three.js point cloud + trajectory + camera frustums + fly-along-path — [`viewer/index.html`](viewer/index.html) |
 
 Density check at the previously-sparsest region (t≈13.5 s, camera facing the hollow
 atrium center): **244,906 → 744,853 visible points per frame (3.0×)** — measured by
 projecting both clouds from the identical pose.
 
-Preview clips (smaller, for quick viewing): `results/videos/walkthrough_preview.mp4`, `results/videos/drone_preview.mp4`.
+Preview clips (smaller, for quick viewing): [walkthrough_preview.mp4](http://100.86.175.109:8770/img4773/walkthrough_preview.mp4), [drone_preview.mp4](http://100.86.175.109:8770/img4773/drone_preview.mp4).
+
+### Large binaries live on the results server — not in git
+
+Videos and dense point clouds are too big for the repo (GitHub rejects >100 MB files
+and bloats clones even below that). They live on the GB10 Spark, served with HTTP
+range support (seekable streaming) by a systemd user service:
+
+| What | Where |
+|---|---|
+| This scene (IMG_4773) | `http://100.86.175.109:8770/img4773/` — walkthrough, drone, previews, dense.ply (3.15M pts), sparse.ply, trajectory.json |
+| Dec 24 scene (IMG_4809) | `http://100.86.175.109:8770/img4809/` — flythrough_v1, preview, dense_v2/v3.ply, sparse.ply, trajectory_v2.json |
+| The server | `~/slam3d/results/` via `range_server.py` — `systemctl --user status slam3d-results` (port 8770, tailscale/LAN) |
+
+The repo keeps only small artifacts: hero stills, sparse clouds, trajectory JSONs,
+code, and docs. `.gitignore` blocks `*.mp4` / `*.mov` / dense clouds.
 
 ## The story in four acts
 
@@ -60,8 +75,8 @@ Every command, in order, with verification checkpoints: [`docs/REPLICATE.md`](do
 ## Repo layout
 
 ```
-results/videos/          final renders (full-res + previews + hero stills)
-results/pointclouds/     dense.ply (3.15M pts), sparse.ply (76k pts), trajectory.json (208 poses)
+results/videos/          hero stills (videos live on the results server — see Results)
+results/pointclouds/     sparse.ply (76k pts), trajectory.json (208 poses) — dense.ply on the server
 VERSIONS.md              version lineage per artifact family + naming policy
 viewer/                  three.js point-cloud viewer (vendored, no CDN) + index.html
 scripts/                 the SLAM toolkit — see scripts/README.md
