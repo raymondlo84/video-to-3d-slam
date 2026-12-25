@@ -109,6 +109,19 @@ def render_sub(sf):
     u = (fx * Xc[:, 0] * rad / z + cx).astype(np.int64)
     v = (fy * Xc[:, 1] * rad / z + cy).astype(np.int64)
     ok &= (u >= 1) & (u < W - 1) & (v >= 1) & (v < H - 1)
+    # Fold-back cull: SIMPLE_RADIAL is only fitted inside the imaged region.
+    # Far off-axis (past the lens FOV) rad = 1+K1*r2 collapses toward 0 and goes
+    # negative, flipping the projection across the image center and painting
+    # points INTO the frame — the starburst/X artifact (measured on the ultra-wide
+    # Dec-24 scene: up to 8.7% of visible points folded in at t=90s). Keep only
+    # points whose UNDISTORTED projection lies within frame + 15% margin: barrel
+    # pulls genuinely-imaged edge points in by <=9%, so nothing real is lost;
+    # every extrapolated (folded) point is excluded.
+    MX, MY = 0.075 * W, 0.075 * H
+    zs = np.where(ok, z, 1.0)
+    u_und = fx * Xc[:, 0] / zs + cx
+    v_und = fy * Xc[:, 1] / zs + cy
+    ok &= (u_und >= -MX) & (u_und < W + MX) & (v_und >= -MY) & (v_und < H + MY)
     idx = np.nonzero(ok)[0]
     frame = np.zeros((H, W, 3), np.uint8)
     if len(idx):

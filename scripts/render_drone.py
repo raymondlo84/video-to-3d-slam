@@ -153,6 +153,15 @@ def render_frame(pos, target):
     u = (fx * Xc[:, 0] * rad / z + cx).astype(np.int64)
     v = (fy * Xc[:, 1] * rad / z + cy).astype(np.int64)
     ok &= (u >= 1) & (u < W - 1) & (v >= 1) & (v < H - 1)
+    # Fold-back cull (same as render_flythrough.py): rad = 1+K1*r2 goes negative
+    # far off-axis, flipping extrapolated points across the center into the frame
+    # (starburst/X artifact on wide-FOV scenes). Keep only points whose
+    # UNDISTORTED projection lies within frame + 15% margin; no-op when K1 = 0.
+    MX, MY = 0.075 * W, 0.075 * H
+    zs = np.where(ok, z, 1.0)
+    u_und = fx * Xc[:, 0] / zs + cx
+    v_und = fy * Xc[:, 1] / zs + cy
+    ok &= (u_und >= -MX) & (u_und < W + MX) & (v_und >= -MY) & (v_und < H + MY)
     idx = np.nonzero(ok)[0]
     frame = np.zeros((H, W, 3), np.uint8)
     if len(idx):

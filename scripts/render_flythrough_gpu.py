@@ -156,6 +156,17 @@ def render_sub(sf):
     u = (fx * Xc[:, 0] * rad / z + cx).astype(cp.int64)
     v = (fy * Xc[:, 1] * rad / z + cy).astype(cp.int64)
     ok = (z > 1e-6) & (u >= 1) & (u < W - 1) & (v >= 1) & (v < H - 1)
+    # Fold-back cull (see render_flythrough.py): rad = 1+K1*r2 goes negative far
+    # off-axis, flipping extrapolated points across the center into the frame
+    # (starburst/X artifact, up to 8.7% of points on the ultra-wide scene).
+    # Keep only points whose UNDISTORTED projection lies within frame + 15%
+    # margin — genuinely-imaged edge points survive (barrel pulls them in <=9%),
+    # every folded point is excluded.
+    MX, MY = 0.075 * W, 0.075 * H
+    zs = cp.where(ok, z, 1.0)
+    u_und = fx * Xc[:, 0] / zs + cx
+    v_und = fy * Xc[:, 1] / zs + cy
+    ok &= (u_und >= -MX) & (u_und < W + MX) & (v_und >= -MY) & (v_und < H + MY)
     idx = cp.nonzero(ok)[0]
     zbuf.fill(0xFFFFFFFFFFFFFFFF)
     frame_buf.fill(0)

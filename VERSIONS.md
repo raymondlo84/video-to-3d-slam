@@ -30,12 +30,13 @@ README). Older versions of tracked artifacts remain recoverable from git history
 `walkthrough.mp4` = family v3, `walkthrough_v2.mp4` = family v4. Future files use
 true version numbers.
 
-## Flythrough video (img4809 — Dec 24 scene) — current: v2
+## Flythrough video (img4809 — Dec 24 scene) — current: v3
 
 | Ver | Local file | What changed |
 |---|---|---|
 | v1 | `flythrough_v1.mp4` | From the pre-clean loose cloud (4.74M pts) — star-like ghost speckle visible in voids; 663 MiB, 132 s |
-| **v2** | `flythrough_v2.mp4` | Ghost-filtered cloud (far-cut 13.0 u P99.5 + radius 10/12 → `fused_v3_clean.ply` 4,644,741, then CC filter → `fused_v3_cc.ply` 4,637,874, −0.15%); first render on the GPU (cupy) renderer (`8238c76`): 3168 frames, 132.000 s, 647 MiB. Isolated void specks −11% (t=90 s) / −21% (t=120 s) vs v1; geometry verified intact |
+| v2 | `flythrough_v2.mp4` | Ghost-filtered cloud (far-cut 13.0 u P99.5 + radius 10/12 → `fused_v3_clean.ply` 4,644,741, then CC filter → `fused_v3_cc.ply` 4,637,874, −0.15%); first render on the GPU (cupy) renderer (`8238c76`): 3168 frames, 132.000 s, 647 MiB. Isolated void specks −11% (t=90 s) / −21% (t=120 s) vs v1; geometry verified intact. **Known defect**: radial starburst/X artifact — ultra-wide distortion fold-back (see below) |
+| **v3** | `flythrough_v3.mp4` | **Fold-back cull fix** in all renderers: with k1=−0.0324, `rad = 1+K1·r²` goes negative far off-axis (>~76°), flipping extrapolated points across the image center into frame (2.4–8.7% of visible points per frame, peak t=90 s; near-camera ghosts z=0.3–4 u won the z-buffer, painting streaks in front of the scene). Cull: keep only points whose **undistorted** projection lies within frame + 15% margin (barrel pulls genuinely-imaged edge points in ≤9%, so nothing real is lost). Same cloud/poses as v2; 3168 frames, 132.000 s, 454 MiB. QA at t=30/60/90/105/120 s: starburst gone, geometry intact, no new holes |
 
 ## Point clouds
 
