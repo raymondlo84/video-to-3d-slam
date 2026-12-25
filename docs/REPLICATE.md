@@ -195,6 +195,25 @@ python3 ../scripts/radius_filter.py dense/fused.ply dense/fused_clean.ply 5 12
 # verify: prints "ROR: kept X / Y (Z%), removed N" — expect 97-99.9% kept
 ```
 
+### Step 5c — far-ghost filter (crowded / glassy scenes)
+
+Loose fusion and glass/mirror surfaces produce ghosts projected at bogus deep
+depths — points far outside the room shell that radius filters miss (they are
+not isolated). Since every real point was observed from a camera on the walk
+path, filter by distance to the nearest camera center:
+
+```bash
+# stats first: percentiles + histogram of distance-to-nearest-camera
+python3 ../scripts/far_filter.py dense/fused_clean.ply /tmp/x.ply 999 web/trajectory.json --stats-only
+# pick ~P99.5 from the output (e.g. 13.0 on a walk-loop scene: real walls/ceiling
+# sit inside the cutoff, the ghost tail stretched to 24u)
+python3 ../scripts/far_filter.py dense/fused_clean.ply dense/fused_far.ply 13.0 web/trajectory.json
+# then a stricter ROR pass for isolated specks (min_neighbors 10 vs 5)
+python3 ../scripts/radius_filter.py dense/fused_far.ply dense/fused_clean2.ply 10 12
+# QA: render the SAME frame before/after (TEST_FRAMES) — stray specks down,
+# real geometry intact, remaining voids = genuinely unobserved regions
+```
+
 ### Step 6 — export assets for viewer & renderers
 
 ```bash
@@ -210,6 +229,9 @@ mkdir -p sparse/0_txt
 $C model_converter --input_path sparse/0 --output_path sparse/0_txt --output_type TXT
 python3 ../scripts/extract_traj.py sparse/0_txt web/trajectory.json
 # verify: prints "wrote ...: 208 images ... focal=1333.33 k1=..."
+# verify C formula + loop closure (a transposed-R bug slips past bbox checks):
+python3 ../scripts/analysis/check_c_convention.py    # json C must equal -R^T·t exactly
+python3 ../scripts/analysis/loop_check.py sparse/0_txt/images.txt  # closed-loop video: gap a few % of path length
 ```
 
 ### Step 7 — render the videos

@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>IMG_4773 — SLAM 3D Reconstruction</title>
+<title>SLAM 3D Reconstruction</title>
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#0a0c10;font-family:ui-monospace,Menlo,monospace}
   #hud{position:fixed;top:14px;left:16px;color:#cfd6e4;z-index:10;pointer-events:none}
@@ -20,7 +20,7 @@
 <body>
 <div id="loading">loading reconstruction…</div>
 <div id="hud">
-  <h1>IMG_4773.mov — monocular SLAM reconstruction</h1>
+  <h1>Monocular SLAM reconstruction</h1>
   <div class="sub" id="stats">—</div>
 </div>
 <div id="bar">
@@ -155,24 +155,32 @@ async function load(){
   gui.add(uniforms.uOpacity, 'value', 0.05, 1.0, 0.01).name('opacity');
   gui.add(uniforms.uSoft, 'value', 0.0, 1.0, 0.05).name('softness');
 
-  // trajectory
+  // trajectory — hairline tube (user preference); slider to fine-tune thickness
   const tPts = traj.images.map(im=>{
     const v = new THREE.Vector3(...im.C).applyMatrix4(tM);
     return v;
   });
-  trajLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(tPts),
-    new THREE.LineBasicMaterial({color:0x5b9dff, transparent:true, opacity:0.85}));
-  scene.add(trajLine);
+  const curve = new THREE.CatmullRomCurve3(tPts, true, 'centripetal');
+  function rebuildTube(r) {
+    if (trajLine) { scene.remove(trajLine); trajLine.geometry.dispose(); }
+    trajLine = new THREE.Mesh(new THREE.TubeGeometry(curve, 1200, r, 8, true),
+      new THREE.MeshBasicMaterial({color:0x5b9dff, transparent:true, opacity:0.98, depthTest:false}));
+    trajLine.renderOrder = 999;
+    scene.add(trajLine);
+  }
+  rebuildTube(0.001);
+  const lineW = {r: 0.001};
+  gui.add(lineW, 'r', 0.0002, 0.02, 0.0002).name('line width').onChange(v=>rebuildTube(v));
 
   // frustums every 4th image
   frustumGroup = new THREE.Group();
-  const fMat = new THREE.LineBasicMaterial({color:0x8899aa, transparent:true, opacity:0.5});
-  for(let i=0;i<traj.images.length;i+=4){
+  const fMat = new THREE.LineBasicMaterial({color:0xdce9ff, transparent:true, opacity:0.95, depthTest:false});
+  for(let i=0;i<traj.images.length;i+=12){
     const im = traj.images[i];
     const C = new THREE.Vector3(...im.C).applyMatrix4(tM);
     const fwd = new THREE.Vector3(...im.fwd).transformDirection(M);
     const up  = new THREE.Vector3(...im.up).transformDirection(M);
-    const h=0.28, w=0.16;
+    const h=0.55, w=0.32;
     const right = new THREE.Vector3().crossVectors(fwd, up).normalize();
     const base = C.clone().addScaledVector(fwd, h);
     const c1=base.clone().addScaledVector(up,w).addScaledVector(right,w);
@@ -185,10 +193,20 @@ async function load(){
     frustumGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), fMat));
   }
   scene.add(frustumGroup);
+  frustumGroup.children.forEach(c=>{c.renderOrder=998;});
 
   document.getElementById('loading').style.display='none';
   document.getElementById('stats').textContent =
     `${pos.count.toLocaleString()} points · ${traj.images.length} camera poses · drag=orbit, scroll=zoom`;
+  window.__diag = {
+    trajPts: tPts.length,
+    first: tPts[0].toArray().map(v=>+v.toFixed(2)),
+    last: tPts[tPts.length-1].toArray().map(v=>+v.toFixed(2)),
+    lineVisible: trajLine.visible,
+    frustumVisible: frustumGroup.visible,
+    frustNum: frustumGroup.children.length,
+    tM_NaN: window.__tM.elements.some(Number.isNaN),
+  };
 
   // frame the scene
   camera.position.set(13, 7.5, 13);

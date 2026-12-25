@@ -180,3 +180,39 @@ pan) and by visual overlay.
 **Rule:** trajectory-JSON `C` stays raw; all normalization lives in the renderer/viewer.
 (The video renderers never read `C` — they rebuild centers from raw q/t, so videos were
 never affected by this bug.)
+
+**Second trajectory bug (Dec 24 scene — same symptom, different root cause):**
+`extract_traj.py` computed camera centers as `-(R·t)` — a transposed rotation — instead
+of COLMAP's `C = -R^T·t` (world→cam is `x_cam = R·X + t`). Frustums sat up to 12.4u off
+the true path. Crucially, the bbox sanity check above **cannot catch this**: both
+conventions land inside the huge cloud bbox. What catches it: (a) numeric comparison of
+the JSON `C` against `-R^T·t` (`scripts/analysis/check_c_convention.py` — must match to
+machine precision), (b) loop-closure / path-shape cross-checked against the actual video
+(`scripts/analysis/loop_check.py` — a closed-loop walk should gap by a few % of path
+length; the wrong formula gave a visibly distorted path).
+
+**Overlay visibility:** a 1px `THREE.Line` trajectory vanishes against dense clouds, and
+opaque overlay materials get overdrawn by the transparent cloud pass. The viewer now draws
+the trajectory as a `TubeGeometry` (CatmullRomCurve3 through normalized C) with
+`transparent:true, depthTest:false, renderOrder:999` (frustums 998) — always on top — plus
+a `line width` slider (user preference: hairline, default radius 0.001). A
+`window.__diag` hook exposes traj point count / first / last / visibility for numeric
+verification — don't trust full-frame screenshot vision checks for 1-8px overlays.
+
+## 11. Far-ghost filter (distance from trajectory)
+
+User request (Dec 24 scene): "remove more outliers, especially pixels very far." Crowd
+ghosts and sky/glass mismatches project at bogus deep depths — points far outside the
+room shell that radius filters can't remove (they are not isolated). The principled fix:
+every real point was observed from a camera on the walk path, so drop points whose
+minimum distance to ANY camera center exceeds a cutoff.
+
+Workflow: `scripts/far_filter.py --stats-only` → percentiles + histogram of
+distance-to-nearest-camera → pick ~P99.5 → filter → chain a stricter ROR pass
+(min_neighbors 10) → QA by rendering the same frame before/after.
+
+Verified on a 4.74M-pt cloud: the distribution packed within ~6u of the path with a
+ghost tail stretching to 24u; cutting at 13.0 (P99.5) removed 23,046 far ghosts with
+zero visible geometry loss (walls/ceiling sit inside 13u); the stricter ROR removed
+another 74,101 specks. Same-timeline QA frame went "rough" → "decent". Web cloud
+exported as `dense_v3.ply` (v2 kept per the no-overwrite rule).

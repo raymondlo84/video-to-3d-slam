@@ -46,7 +46,8 @@ for i in range(0, len(lines), 2):
     cam_id = int(p[8])
     name = p[9]
     R = qvec_to_R(q)
-    C = [-sum(R[i][k]*t[k] for k in range(3)) for i in range(3)]  # camera center
+    # camera center C = -R^T t  (COLMAP world->cam is x_cam = R x + t)
+    C = [-sum(R[k][i]*t[k] for k in range(3)) for i in range(3)]
     # camera axes in world coords: COLMAP/OpenCV convention y-axis points DOWN
     Rt = transpose(R)
     fwd = [Rt[i][2] for i in range(3)]
