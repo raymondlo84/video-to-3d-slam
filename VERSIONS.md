@@ -64,3 +64,10 @@ and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numb
 New artifacts are published with explicit version suffixes (`walkthrough_v4.mp4`,
 `drone_v5.mp4`, `dense_v3.ply`, …) and added alongside — never replacing — existing
 files. This document is updated with each release.
+
+**History rewrite (Dec 24):** large binaries (videos, dense point clouds) were purged
+from the ENTIRE git history with `git filter-repo` — the repo now carries only code,
+docs, and small artifacts (hero stills, sparse clouds, trajectory JSONs). All commit
+SHAs from before the rewrite are void; use `git log` for current ones. The binaries
+live on the GB10 results server (see README §Results); a full pre-rewrite bundle is
+archived locally at `~/slam3d/backups/repo-pre-rewrite-20261224.bundle`.
