@@ -86,6 +86,7 @@ true version numbers.
 - `a34f41d` — cleanup: results-server links removed from repo docs; repo stays binary-free
 - `f06f597` — img4773 `trajectory.json` C-field fix (C = −Rᵀt; 208 poses, deviation → 0)
 - `8238c76` — GPU flythrough renderer (`render_flythrough_gpu.py`, cupy — ~20× faster, parity-verified on k1=0 and k1=−0.0324 scenes) + docs (REPLICATE Step 0/7a-alt, PIPELINE_NOTES §12) + bundled skill sync
+- `4d24e72` — distortion fold-back fix: undistorted-margin cull in all three renderers (starburst/X artifact on ultra-wide k1≠0 scenes); flythrough v3 lineage; docs (REPLICATE Step 7 QA note, PIPELINE_NOTES §13) + skill sync
 
 ## Naming going forward
 

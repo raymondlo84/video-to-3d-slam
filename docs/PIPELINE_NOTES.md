@@ -245,3 +245,69 @@ subsample keeps seed 0 / 3M cap so both renderers see identical points.
   the PyTorch index's only aarch64 CUDA wheels are cu126 (max sm_90, pre-Blackwell).
   Install into an isolated venv (`python3 -m venv gpu-env`) — never system packages.
 - The numpy renderer stays as the zero-dependency fallback and the parity reference.
+
+## 13. Distortion fold-back — the radial starburst/X artifact (and why it happened)
+
+**Symptom** (user-reported, Dec 2026, phone screenshot of flythrough v2): thin
+straight stippled streaks converging at the image center, forming an X/starburst,
+tinted with scene colors, painted *in front of* all geometry, unbroken across
+objects. Present in img4809 flythrough v1/v2; absent from the img4773 renders and
+from the three.js viewer.
+
+**Root cause — SIMPLE_RADIAL extrapolation, not cloud noise.** The projection
+`u = fx·Xc₀·rad/z + cx`, `rad = 1 + K1·r²` is only fitted inside the imaged
+region. On the ultra-wide scene (img4809: k1=−0.0324, 14 mm equiv, half-FOV ≈52°),
+points far off-axis (measured 46–80°) reach r² > −1/K1 ≈ 31, where rad → 0 and
+then goes **negative**. A negative rad flips the projection across the principal
+point: the point lands on the opposite side of the image — frequently back inside
+the frame, near the center. These folded points are overwhelmingly near-camera
+ghosts (z = 0.3–4 u), so they win the z-buffer and paint over the real scene.
+
+**Evidence — fold-in census** (points whose *undistorted* projection is outside
+the frame but whose *distorted* projection lands inside):
+
+| t | folded pts | % of visible |
+|---|---|---|
+| 10 s | 56,537 | 2.36% |
+| 30 s | 116,612 | 5.50% |
+| 60 s | 121,344 | 6.09% |
+| **90 s** | **139,605** | **8.68%** ← peak; matches the user-reported frame |
+| 120 s | 58,162 | 2.56% |
+
+img4773 (k1 = 0): 0.00% — structurally immune, which is why the earlier CC
+ghost-filter work fixed that scene's noise but not this artifact. The viewer is
+immune too (its shader applies no distortion) — "looks fine in the viewer" never
+proves the renderer correct.
+
+**Fix — undistorted-margin cull** (now in all three renderers: numpy, cupy GPU,
+drone). After the existing distorted-bounds check, additionally require the
+*undistorted* projection to lie within frame + 15% margin:
+
+```python
+MX, MY = 0.075 * W, 0.075 * H
+zs = np.where(ok, z, 1.0)                      # guard div-by-zero; those fail `ok` anyway
+u_und = fx * Xc[:, 0] / zs + cx
+v_und = fy * Xc[:, 1] / zs + cy
+ok &= (u_und >= -MX) & (u_und < W + MX) & (v_und >= -MY) & (v_und < H + MY)
+```
+
+Why 15% total margin is safe: barrel distortion pulls genuinely-imaged edge points
+inward by ≤9% (corner case), so everything the lens actually imaged survives; the
+fold zone starts at ~3× the frame radius, so the margin separates real content
+from extrapolation garbage with a wide gap. No new holes or edge losses in QA.
+
+**Verification**: flythrough_v3 (same cloud/poses as v2; 454 MiB vs 647 MiB —
+smaller because the streak pixels are gone). Stacked old-vs-new comparisons at
+t=20/60/90/120 s: starburst gone, geometry intact. numpy↔GPU parity re-verified
+post-patch: mean |Δ| = 0.0000, 0.0001% of pixels off by >2 (depth ties only).
+
+**Prevention checklist for future wide-FOV scenes (k1 ≠ 0):**
+1. The undistorted-margin cull is the default in all renderers here — never port
+   or rewrite projection code without carrying it over.
+2. QA protocol: run the fold-in census (undistorted-outside ∧ distorted-inside)
+   every ~30 s of the timeline; if the peak exceeds ~1–2%, stack-compare frames
+   at the peak before delivering.
+3. Symptom recognition: thin *straight* streaks converging at the center,
+   stippled with scene colors, drawn in front of geometry = fold-back. Cloud
+   filters (CC, radius, far-ghost) cannot fix it — the points are legitimate
+   cloud members; the bug is in the projection, not the data.

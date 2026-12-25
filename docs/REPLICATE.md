@@ -287,6 +287,12 @@ Why THETA0 matters: the orbit center (ray-focus) is usually hollow — the camer
 stands in the open middle. Starting azimuth must face the *subject* across the center, or
 the opening frame is a void. `azimuth.py` computes it from the display anchor.
 
+**Wide-FOV QA (k1 ≠ 0):** all renderers cull points whose *undistorted* projection
+falls outside frame + 15% margin — without it, barrel distortion folds far-off-axis
+points across the image center (radial starburst/X artifact, up to 8.7% of points on
+the Dec-24 scene; root cause + census in PIPELINE_NOTES §13). For wide-angle scenes,
+run the fold-in census and stacked-frame QA at the peak timestamp before delivering.
+
 ### Step 8 — viewer + phone access
 
 ```bash
