@@ -7,13 +7,14 @@ and dense point clouds are not distributed via git (available on request; see
 README). Older versions of tracked artifacts remain recoverable from git history:
 `git checkout <commit> -- <path>`.
 
-## Walkthrough video — current: v3 (render lives on the reconstruction host; not in git)
+## Walkthrough video — current: v4 (render lives on the reconstruction host; not in git)
 
 | Ver | Local file | What changed |
 |---|---|---|
 | v1 | `flythrough_dense.mp4` | First render: drifted calibration (f≈915 px vs true 1333), 4 fps frames (104), fast PatchMatch → 880k cloud |
 | v2 | `flythrough_dense_v2.mp4` | Corrected calibration (f=1333.33 pinned from device metadata) + quaternion double-cover jump fix; 880k cloud |
-| **v3** | `walkthrough_v2_dense.mp4` | 3M cloud (8 fps / 208 views, high-quality PatchMatch, strict fusion, ROR filter) + gap fix (3×3 splat kernel + 3-subframe motion blur) |
+| v3 | `walkthrough_v2_dense.mp4` | 3M cloud (8 fps / 208 views, high-quality PatchMatch, strict fusion, ROR filter) + gap fix (3×3 splat kernel + 3-subframe motion blur) |
+| **v4** | `walkthrough_v2.mp4` | Ghost-speckle removal: CC connected-component filter on the v2 cloud (vox 0.1 u, drop components <100 pts) → `fused_clean_cc.ply` 3,056,876 (−3.02%); poses identical to v3 (render uses q/t) |
 
 ## Drone video — current: v4 (render lives on the reconstruction host; not in git)
 
@@ -25,21 +26,43 @@ README). Older versions of tracked artifacts remain recoverable from git history
 | **v4** | `drone_v2_centerout.mp4` | 3M cloud + gap fix (3×3 splat + motion blur) |
 
 ⚠️ Note the confusing local names: `walkthrough_v2_dense.mp4` **is** walkthrough v3,
-and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numbers.
+`drone_v2_centerout.mp4` **is** drone v4, and the results server renames again —
+`walkthrough.mp4` = family v3, `walkthrough_v2.mp4` = family v4. Future files use
+true version numbers.
+
+## Flythrough video (img4809 — Dec 24 scene) — current: v2
+
+| Ver | Local file | What changed |
+|---|---|---|
+| v1 | `flythrough_v1.mp4` | From the pre-clean loose cloud (4.74M pts) — star-like ghost speckle visible in voids; 663 MiB, 132 s |
+| **v2** | `flythrough_v2.mp4` | Ghost-filtered cloud (far-cut 13.0 u P99.5 + radius 10/12 → `fused_v3_clean.ply` 4,644,741, then CC filter → `fused_v3_cc.ply` 4,637,874, −0.15%); first render on the GPU (cupy) renderer (`8238c76`): 3168 frames, 132.000 s, 647 MiB. Isolated void specks −11% (t=90 s) / −21% (t=120 s) vs v1; geometry verified intact |
 
 ## Point clouds
+
+### img4773
 
 | Ver | File | Points | Recipe |
 |---|---|---|---|
 | v1 | `dense3/fused.ply` (repo `dense.ply` in initial commit → `40f53ad`) | 879,818 | 4 fps (104 views), PatchMatch fast 3/8/4, fusion reproj 3.0 / minpix 5 |
-| **v2** | `dense8/fused_clean.ply` → `web/dense_v2.ply` (repo `dense.ply` from `40f53ad`) | 3,152,194 (web-capped 3M) | 8 fps (208 views), PatchMatch high 4/12/5, strict fusion reproj 2.0 / minpix 6, adaptive ROR |
+| v2 | `dense8/fused_clean.ply` → `web/dense_v2.ply` (repo `dense.ply` from `40f53ad`) | 3,152,194 (web-capped 3M) | 8 fps (208 views), PatchMatch high 4/12/5, strict fusion reproj 2.0 / minpix 6, adaptive ROR |
+| **v3** | `dense8/fused_clean_cc.ply` | 3,056,876 | v2 cloud + CC ghost filter (vox 0.1 u, components <100 pts dropped: −3.02%) — render cloud for walkthrough v4 |
+
+### img4809 (Dec 24 scene)
+
+| Ver | File | Points | Recipe |
+|---|---|---|---|
+| v1 | `dense/fused.ply` | 1,988,767 | Strict fusion (reproj 2.0 / minpix 6) + ROR r≈0.096 (kept 98.5%) |
+| v2 | `web/dense_v2.ply` | ~4.74M | Loose stereo_fusion re-run on existing depth maps (minpix 4, reproj 3.0) — no PatchMatch re-run |
+| v3 | `dense/fused_v3_clean.ply` → `web/dense_v3.ply` | 4,644,741 (web-capped 2.5M) | Far-ghost cut 13.0 u (P99.5 distance-to-nearest-camera) + radius 10/12 |
+| **v4** | `dense/fused_v3_cc.ply` | 4,637,874 | + CC ghost filter (components <100 pts: −0.15%) — render cloud for flythrough v2 |
 
 ## Sparse models + trajectories
 
 | Ver | Model | Trajectory | Notes |
 |---|---|---|---|
 | v1 | `sparsefix4/0` — 104/104 reg., track 6.8, 1.21 px | `trajectory4.json` (104 poses, 4 fps) | f pinned 1333.33 |
-| **v2** | `sparse8/0` — 208/208 reg., track 11.1, 1.24 px | `trajectory_v2.json` → repo `img4773/trajectory.json` (208 poses, 8 fps) | + raw world-coordinate `C` fix (`e0aca02`) |
+| **v2** | `sparse8/0` — 208/208 reg., track 11.1, 1.24 px | `trajectory_v2.json` → repo `img4773/trajectory.json` (208 poses, 8 fps) | + raw world-coordinate `C` fix (`e0aca02`); repo export C-field corrected in `f06f597` (was transposed-R, up to 6.93 u off) |
+| v1 (img4809) | `dec24/sparse/0` — 396/396 reg., 1.21 px, loop gap 3.07% | `web/trajectory_v2.json` → repo `img4809/trajectory_v2.json` (396 poses, 3 fps) | f=746.67, k1=−0.0324 from device metadata (2.22 mm f/2.2, 14 mm equiv); C verified to 8.9e-16 |
 
 ## Viewer
 
@@ -59,6 +82,9 @@ and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numb
 - `2edadfb` — renderer gap fix (3×3 splats + temporal supersampling)
 - `2c41e11` — gap-fixed videos (current latest: walkthrough v3, drone v4)
 - `e7ed775` — Dec 24 session: far-ghost distance filter (`far_filter.py`), trajectory C-formula fix (`-R^T·t`), viewer v4 (hairline tube + width slider), `icloud-album-fetch` skill, REPLICATE Step 5c + PIPELINE_NOTES §10/§11
+- `a34f41d` — cleanup: results-server links removed from repo docs; repo stays binary-free
+- `f06f597` — img4773 `trajectory.json` C-field fix (C = −Rᵀt; 208 poses, deviation → 0)
+- `8238c76` — GPU flythrough renderer (`render_flythrough_gpu.py`, cupy — ~20× faster, parity-verified on k1=0 and k1=−0.0324 scenes) + docs (REPLICATE Step 0/7a-alt, PIPELINE_NOTES §12) + bundled skill sync
 
 ## Naming going forward
 

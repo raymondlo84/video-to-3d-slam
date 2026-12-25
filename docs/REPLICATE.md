@@ -263,8 +263,9 @@ python3 ../scripts/render_flythrough.py sparse/0_txt web/dense.ply web/trajector
 # ≈ input video duration (26 s); extract a frame at time t and compare composition
 # against the original frame at t.
 
-# 7a-alt. GPU renderer — identical CLI and output semantics, ~20x faster
-#         (61 ms/frame vs ~1200 ms @ 720p, S=3, 3M pts): 624 frames in ~40 s.
+# 7a-alt. GPU renderer — identical CLI and output semantics, ~20x faster on raster
+#         (61 ms/frame vs ~1200 ms @ 720p, S=3, 3M pts): 624 frames rasterize in ~40 s;
+#         the x264 pipe dominates wall time end-to-end (~15 min for the 3168-frame video).
 #         Parity-verified vs the numpy renderer: mean abs diff 0.0000, <=0.001%
 #         of pixels off by >2 (z-buffer depth-tie breaks only). Needs the Step-0 venv.
 ~/gpu-env/bin/python ../scripts/render_flythrough_gpu.py sparse/0_txt web/dense.ply \

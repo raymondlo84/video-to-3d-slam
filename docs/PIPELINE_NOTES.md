@@ -237,7 +237,9 @@ subsample keeps seed 0 / 3M cap so both renderers see identical points.
   0.0000, ≤0.001% of pixels off by >2 (single-pixel deltas 2–33 at depth ties — numpy
   keeps the last writer within a 1e-9 tolerance rewrite, GPU keeps the lowest index;
   visually identical).
-- **Speed**: 61 ms/frame (16.5 fps) vs ~1200 ms → ~20×; the 132 s video renders in ~4 min.
+- **Speed**: 61 ms/frame raster (16.5 fps) vs ~1200 ms numpy → ~20× on the splat step.
+  Measured end-to-end for the 132 s video: ~15 min wall — PLY load and the x264 encode
+  pipe dominate once raster is this fast; the encoder, not the splat, is the new bottleneck.
 - **Platform note (GB10/aarch64)**: use `cupy-cuda13x` — aarch64 cp312–cp315 wheels,
   bundled CUDA 13 runtime, NVRTC JIT covers sm_121 (Blackwell). torch is not an option:
   the PyTorch index's only aarch64 CUDA wheels are cu126 (max sm_90, pre-Blackwell).
