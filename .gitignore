@@ -13,7 +13,9 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# large binaries live on the results server (~/slam3d/results, tailscale :8770) — never commit
+# Source footage never goes in git (identifiable people + GPS metadata).
+# Rendered videos + dense point clouds are not distributed via git — see README.
 *.mp4
 *.mov
 results/pointclouds/dense*.ply
+results/pointclouds/*/dense*.ply

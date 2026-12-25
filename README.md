@@ -2,7 +2,7 @@
 
 **Handheld video → dense 3D reconstruction via monocular SLAM, entirely on one DGX Spark (GB10). No cloud, no LiDAR, no depth sensor — one RGB camera, open-source tools, and a numpy z-buffer renderer.**
 
-![opening frame of the drone shot: the holiday display centered at scene center](results/videos/hero_drone.jpg)
+![opening frame of the drone shot: the holiday display centered at scene center](results/videos/img4773/hero_drone.jpg)
 
 ## Results
 
@@ -12,30 +12,24 @@ Input: `IMG_4773.mov` — 26 s, 4K24 handheld iPhone clip of a crowded, Christma
 |---|---|
 | Sparse SLAM/SfM | **208/208 frames registered** (8 fps extraction), 76,185 points, 846,557 observations, mean track length **11.1**, **1.24 px** reprojection error (focal length + k1 pinned from device metadata) |
 | Dense MVS | **3,157,045 fused points** (high-quality PatchMatch, strict fusion), 3,152,194 after adaptive radius-outlier filtering — **3.6× denser** than the first-pass cloud |
-| Walkthrough video | original camera path replayed from the reconstruction — [walkthrough.mp4](http://100.86.175.109:8770/img4773/walkthrough.mp4) (1280×720, 24 fps; results server) |
-| Drone video | center-out reveal: starts at the scene's visual center facing the display, pulls back 5u→27u through a 300° orbit — [drone_centerout.mp4](http://100.86.175.109:8770/img4773/drone_centerout.mp4) (results server) |
+| Walkthrough video | original camera path replayed from the reconstruction (1280×720, 24 fps) — rendered output, not distributed via git |
+| Drone video | center-out reveal: starts at the scene's visual center facing the display, pulls back 5u→27u through a 300° orbit — not distributed via git |
 | Interactive viewer | three.js point cloud + trajectory + camera frustums + fly-along-path — [`viewer/index.html`](viewer/index.html) |
 
 Density check at the previously-sparsest region (t≈13.5 s, camera facing the hollow
 atrium center): **244,906 → 744,853 visible points per frame (3.0×)** — measured by
 projecting both clouds from the identical pose.
 
-Preview clips (smaller, for quick viewing): [walkthrough_preview.mp4](http://100.86.175.109:8770/img4773/walkthrough_preview.mp4), [drone_preview.mp4](http://100.86.175.109:8770/img4773/drone_preview.mp4).
+### Large binaries are not in this repo
 
-### Large binaries live on the results server — not in git
+Rendered videos and dense point clouds are too big to ship through git and are
+not linked from here — they live on the reconstruction host and are available on
+request. The repo carries the small artifacts that document the result: hero
+stills (above), before/after comparison frames, the sparse cloud, camera
+trajectories (JSON), all code, and the full replication guide.
 
-Videos and dense point clouds are too big for the repo (GitHub rejects >100 MB files
-and bloats clones even below that). They live on the GB10 Spark, served with HTTP
-range support (seekable streaming) by a systemd user service:
-
-| What | Where |
-|---|---|
-| This scene (IMG_4773) | `http://100.86.175.109:8770/img4773/` — walkthrough, drone, previews, dense.ply (3.15M pts), sparse.ply, trajectory.json |
-| Dec 24 scene (IMG_4809) | `http://100.86.175.109:8770/img4809/` — flythrough_v1, preview, dense_v2/v3.ply, sparse.ply, trajectory_v2.json |
-| The server | `~/slam3d/results/` via `range_server.py` — `systemctl --user status slam3d-results` (port 8770, tailscale/LAN) |
-
-The repo keeps only small artifacts: hero stills, sparse clouds, trajectory JSONs,
-code, and docs. `.gitignore` blocks `*.mp4` / `*.mov` / dense clouds.
+Source footage (`*.mov`) never enters git — it contains identifiable people and
+embedded GPS metadata.
 
 ## The story in four acts
 
@@ -63,7 +57,7 @@ Every command, in order, with verification checkpoints: [`docs/REPLICATE.md`](do
 5. Dense: `image_undistorter` → `mkdir stereo/depth_maps` (COLMAP won't!) → `patch_match_stereo` (**high quality**: window 4 / 12 samples / 5 iters, GPU) → `stereo_fusion` (**strict**: reproj 2.0, min 6 views) → `radius_filter.py` (adaptive outlier removal)
 6. Export: downsample PLY for the web + `extract_traj.py` → trajectory JSON (raw q/t for rendering, intrinsics included)
 7. Render: `render_flythrough.py` (original path; pass the extraction fps as the last arg!) and `render_drone.py` (procedural orbit, azimuth solved from the ray-focus)
-8. Serve `viewer/` over HTTP (systemd user service) → orbit/fly on desktop or phone via Tailscale/LAN
+8. Serve `viewer/` over HTTP (systemd user service) → orbit/fly on desktop or phone over the LAN
 
 ## Replicate on another DGX Spark — including the Qwen4 agent path
 
@@ -75,8 +69,10 @@ Every command, in order, with verification checkpoints: [`docs/REPLICATE.md`](do
 ## Repo layout
 
 ```
-results/videos/          hero stills (videos live on the results server — see Results)
-results/pointclouds/     sparse.ply (76k pts), trajectory.json (208 poses) — dense.ply on the server
+results/videos/img4773/      hero stills (drone opening frame, walkthrough frame)
+results/comparison/          before/after frames — density check + gap fix
+results/pointclouds/img4773/ sparse.ply (76k pts), trajectory.json (208 poses)
+results/pointclouds/img4809/ sparse.ply (82k pts), trajectory_v2.json (396 poses)
 VERSIONS.md              version lineage per artifact family + naming policy
 viewer/                  three.js point-cloud viewer (vendored, no CDN) + index.html
 scripts/                 the SLAM toolkit — see scripts/README.md

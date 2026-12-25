@@ -1,12 +1,13 @@
 # Version lineage
 
 **Policy: new renders/files get the next version number — old versions are never
-overwritten.** Every artifact family below is versioned; the repo's unversioned
-files (`results/videos/walkthrough.mp4`, etc.) are the latest versions at the time
-of their commit. Old versions remain recoverable from git history:
+overwritten.** Every artifact family below is versioned. The repo carries only
+small artifacts (hero stills, sparse clouds, trajectory JSONs) — rendered videos
+and dense point clouds are not distributed via git (available on request; see
+README). Older versions of tracked artifacts remain recoverable from git history:
 `git checkout <commit> -- <path>`.
 
-## Walkthrough video — current: v3 (`results/videos/walkthrough.mp4`)
+## Walkthrough video — current: v3 (render lives on the reconstruction host; not in git)
 
 | Ver | Local file | What changed |
 |---|---|---|
@@ -14,7 +15,7 @@ of their commit. Old versions remain recoverable from git history:
 | v2 | `flythrough_dense_v2.mp4` | Corrected calibration (f=1333.33 pinned from device metadata) + quaternion double-cover jump fix; 880k cloud |
 | **v3** | `walkthrough_v2_dense.mp4` | 3M cloud (8 fps / 208 views, high-quality PatchMatch, strict fusion, ROR filter) + gap fix (3×3 splat kernel + 3-subframe motion blur) |
 
-## Drone video — current: v4 (`results/videos/drone_centerout.mp4`)
+## Drone video — current: v4 (render lives on the reconstruction host; not in git)
 
 | Ver | Local file | What changed |
 |---|---|---|
@@ -38,7 +39,7 @@ and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numb
 | Ver | Model | Trajectory | Notes |
 |---|---|---|---|
 | v1 | `sparsefix4/0` — 104/104 reg., track 6.8, 1.21 px | `trajectory4.json` (104 poses, 4 fps) | f pinned 1333.33 |
-| **v2** | `sparse8/0` — 208/208 reg., track 11.1, 1.24 px | `trajectory_v2.json` → repo `trajectory.json` (208 poses, 8 fps) | + raw world-coordinate `C` fix (`e0aca02`) |
+| **v2** | `sparse8/0` — 208/208 reg., track 11.1, 1.24 px | `trajectory_v2.json` → repo `img4773/trajectory.json` (208 poses, 8 fps) | + raw world-coordinate `C` fix (`e0aca02`) |
 
 ## Viewer
 
@@ -69,5 +70,10 @@ files. This document is updated with each release.
 from the ENTIRE git history with `git filter-repo` — the repo now carries only code,
 docs, and small artifacts (hero stills, sparse clouds, trajectory JSONs). All commit
 SHAs from before the rewrite are void; use `git log` for current ones. The binaries
-live on the GB10 results server (see README §Results); a full pre-rewrite bundle is
-archived locally at `~/slam3d/backups/repo-pre-rewrite-20261224.bundle`.
+(videos, dense clouds) are not distributed via git — available on request; a full
+pre-rewrite bundle is archived locally at
+`~/slam3d/backups/repo-pre-rewrite-20261224.bundle`.
+
+**Scene subdirs (Dec 25):** results reorganized into per-scene subdirectories
+(`results/{videos,pointclouds}/img4773/`, `…/img4809/`). A Git-LFS migration of
+the binaries was evaluated and parked — the repo intentionally stays binary-free.
