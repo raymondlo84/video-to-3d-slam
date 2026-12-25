@@ -46,7 +46,8 @@ and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numb
 |---|---|---|
 | v1 | initial | Square `PointsMaterial`; trajectory misaligned (double normalization) |
 | v2 | `bf03df1` | Soft round transparent shader + size/opacity/softness GUI |
-| **v3** | `e0aca02` | Trajectory alignment fix: raw `C` + one shared cloud/trajectory transform |
+| v3 | `e0aca02` | Trajectory alignment fix: raw `C` + one shared cloud/trajectory transform |
+| **v4** | `e7ed775` | Hairline `TubeGeometry` trajectory + line-width slider; overlays always on top (transparent, depthTest off, renderOrder 998/999); `window.__diag` hook; requires C-formula-verified trajectory (`C = -R^T·t`) |
 
 ## Key commits
 
@@ -56,6 +57,7 @@ and `drone_v2_centerout.mp4` **is** drone v4. Future files use true version numb
 - `e0aca02` — trajectory alignment fix (viewer v3)
 - `2edadfb` — renderer gap fix (3×3 splats + temporal supersampling)
 - `2c41e11` — gap-fixed videos (current latest: walkthrough v3, drone v4)
+- `e7ed775` — Dec 24 session: far-ghost distance filter (`far_filter.py`), trajectory C-formula fix (`-R^T·t`), viewer v4 (hairline tube + width slider), `icloud-album-fetch` skill, REPLICATE Step 5c + PIPELINE_NOTES §10/§11
 
 ## Naming going forward
 
