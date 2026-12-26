@@ -29,6 +29,7 @@ and flythrough lineage (which used the pinned, incorrect calibration):
 | Dense cloud | `dense8/fused_v8.ply` → repo `results/pointclouds/img4809/dense_v8.ply` | 6,520,608 fused; radius+CC filter removed only 0.46% (no starburst ghosts — the smooth trajectory prevents fairy-light aliasing at the source); web-capped to 2,228,625 |
 | Trajectory | `web/trajectory_v8.json` → repo `results/pointclouds/img4809/trajectory_v8.json` | 396 poses, 3 fps, focal 833.015 |
 | Flythrough | `flythrough_v8.mp4` (reconstruction host; not in git) | 3168 frames, 132.0 s |
+| Input clip GIF | `results/videos/img4809/input_v8.gif` | 1.8 s teaser (source t=100–101.8 s), 480 px @ 12 fps; window chosen so no identifiable face appears — README header |
 
 The dense cloud + trajectory power the GitHub-Pages viewer (`viewer/index.html` now
 defaults to them). This is the repo's first committed dense cloud — by explicit
