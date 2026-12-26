@@ -8,7 +8,7 @@
 
 | **Input** — handheld clip | **Output** — dense v8 reconstruction |
 |:---:|:---:|
-| ![Input video GIF](results/videos/img4809/input_v8.gif) | [![Dense v8 reconstruction of a toy-train holiday scene — the viewer's default view](results/videos/img4809/hero_v8.jpg)](https://raymondlo84.github.io/video-to-3d-slam/viewer/) |
+| <img src="results/videos/img4809/input_v8.gif" alt="Input handheld clip" width="400"> | <a href="https://raymondlo84.github.io/video-to-3d-slam/viewer/"><img src="results/videos/img4809/hero_v8.jpg" alt="Dense v8 reconstruction — click for the live viewer" width="400"></a> |
 
 *Left: a 1.8 s window from the input clip, chosen so no identifiable face appears (this is a crowded public display). Right: the reconstruction — click for the live viewer.*
 
