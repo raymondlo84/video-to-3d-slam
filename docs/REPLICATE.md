@@ -388,7 +388,7 @@ viewer. Expect it to hit and fix the documented pitfalls (they're all in the ski
 
 1. **COLMAP 4.x conda mapper collapses** on crowd scenes — exits 0, saves ~6 points. Use 3.11.
 2. **Default focal guess is ~2× off** on phone video → reconstruction registers <10 frames. Extract metadata intrinsics (Step 3).
-3. **Free BA still drifts** (1280→915 px observed, a nonexistent lens) with crowd/pan-heavy scenes → **pin** `--Mapper.ba_refine_focal_length 0`.
+3. **Free BA still drifts** (1280→915 px observed, a nonexistent lens) with crowd/pan-heavy scenes → **pin** `--Mapper.ba_refine_focal_length 0`. **But pinning assumes the metadata focal is right:** on img4809 the pinned metadata value (746.67 px) bent the train's wheels despite 396/396 frames @ 1.21 px. Validate calibration against a known rigid object (wheels, sign, door frame); if the geometry is wrong, unpin and let BA refine — img4809 v8 BA pulled 746.67 → 833.015 (k1 → ~0) and the wheels snapped round. See `VERSIONS.md` + the skill's calibration rule.
 4. **`patch_match_stereo` never creates `stereo/depth_maps/`** → all writes fail, exit code still 0, fusion emits a 229-byte empty PLY. `mkdir -p` first (Step 5b).
 5. **Never move/delete the `stereo/` dir itself** — `patch-match.cfg` lives there (written by `image_undistorter`); missing cfg aborts PatchMatch instantly.
 6. **COLMAP 3.x `mapper` needs the output dir to pre-exist** (`mkdir -p sparse/0`).

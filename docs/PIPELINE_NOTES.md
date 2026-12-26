@@ -57,6 +57,16 @@ A second free-BA run (init 1280, k1 free) converged to k1=**+0.84** — fisheye-
 steering the calibration; pinning both f and k1 (`--Mapper.ba_refine_extra_params 0`) is the
 nuclear option when drift persists.
 
+**Exception — when the metadata itself is wrong (img4809 "v8", Dec 2026).** Pinning assumes the
+metadata focal length is correct. On the img4809 toy-train scene the pinned ultra-wide metadata
+value (746.67 px, k1 −0.0324) registered 396/396 frames at 1.21 px — yet the train's wheels
+(known circles on a straight axle) rendered bent and the trajectory tore. Reprojection stats and
+registration % cannot catch a self-consistent but wrong calibration; rigid scene geometry can.
+Fix: leave the focal length free for BA (init from metadata, k1 = 0) — it refined 746.67 → 833.015
+with k1 → ~0, and the wheels snapped round. Rule: *metadata gives the init, rigid geometry gives
+the verdict*; validate against a known rigid object before trusting a pinned calibration. (See
+`VERSIONS.md` "img4809 v8 generation" and the `video-to-3d` skill.)
+
 ## 4. Dense reconstruction on a hard scene
 
 - PatchMatch with fast settings (`window_radius 3, num_samples 8, num_iterations 4`) produced
