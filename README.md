@@ -8,9 +8,9 @@
 
 | **Input** — handheld clip | **Output** — dense v8 reconstruction |
 |:---:|:---:|
-| <img src="results/videos/img4809/input_v8.gif" alt="Input handheld clip" width="400"> | <img src="results/videos/img4809/hero_v8.jpg" alt="Dense v8 reconstruction" width="400"> |
+| ![Input handheld clip](results/videos/img4809/input_v8.gif) | [![Dense v8 reconstruction](results/videos/img4809/hero_v8.jpg)](https://raymondlo84.github.io/video-to-3d-slam/viewer/) |
 
-*Left: a 1.8 s window from the input clip, chosen so no identifiable face appears (this is a crowded public display). Right: the dense v8 point cloud — [open the live viewer](https://raymondlo84.github.io/video-to-3d-slam/viewer/) to orbit it.*
+*Left: a 1.8 s window from the input clip, chosen so no identifiable face appears (this is a crowded public display). Right: the dense v8 reconstruction — click for the live viewer.*
 
 *Scene `IMG_4809`: a 132 s handheld iPhone clip of a holiday-display toy train (396 frames extracted @ 3 fps). Cloud [`results/pointclouds/img4809/dense_v8.ply`](results/pointclouds/img4809/dense_v8.ply) — 6.52 M fused points, web-capped to 2.23 M — plus a 396-pose trajectory. The header frame is rendered from the full 6.5 M-point cloud.*
 
