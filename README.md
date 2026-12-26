@@ -8,11 +8,11 @@
 
 | **Input** — handheld clip | **Output** — dense v8 reconstruction |
 |:---:|:---:|
-| ![Input handheld clip](results/videos/img4809/input_v8.gif) | [![Dense v8 reconstruction](results/videos/img4809/hero_v8.jpg)](https://raymondlo84.github.io/video-to-3d-slam/viewer/) |
+| ![Input handheld clip](results/videos/img4809/input_v8.gif) | [![Dense v8 reconstruction flythrough](results/videos/img4809/reconstruction_v8.gif)](https://raymondlo84.github.io/video-to-3d-slam/viewer/) |
 
-*Left: a 1.8 s window from the input clip, chosen so no identifiable face appears (this is a crowded public display). Right: the dense v8 reconstruction — click for the live viewer.*
+*Left: a 1.8 s window from the input clip, chosen so no identifiable face appears (this is a crowded public display). Right: the same window rendered from the dense v8 reconstruction — click for the live viewer.*
 
-*Scene `IMG_4809`: a 132 s handheld iPhone clip of a holiday-display toy train (396 frames extracted @ 3 fps). Cloud [`results/pointclouds/img4809/dense_v8.ply`](results/pointclouds/img4809/dense_v8.ply) — 6.52 M fused points, web-capped to 2.23 M — plus a 396-pose trajectory. The header frame is rendered from the full 6.5 M-point cloud.*
+*Scene `IMG_4809`: a 132 s handheld iPhone clip of a holiday-display toy train (396 frames extracted @ 3 fps). Cloud [`results/pointclouds/img4809/dense_v8.ply`](results/pointclouds/img4809/dense_v8.ply) — 6.52 M fused points, web-capped to 2.23 M — plus a 396-pose trajectory. The header animation is a flythrough rendered from the full 6.5 M-point cloud.*
 
 > **Why this reconstruction is trustworthy — the calibration story.** A first pass pinned the ultra-wide focal length read from the phone's metadata (746.67 px). It registered 396/396 frames at 1.21 px reprojection — stats that look perfect — yet the train's wheels, known circles on a straight axle, rendered bent and the trajectory tore. Handing the focal length back to bundle adjustment refined it to **833 px, k1 ≈ 0**; the wheels snapped round and the path smoothed. Lesson (now in the [`video-to-3d` skill](setup/hermes-skill/video-to-3d/SKILL.md)): *metadata gives the init; rigid scene geometry gives the verdict* — reprojection error alone cannot catch a self-consistent but wrong calibration. Lineage: [`VERSIONS.md`](VERSIONS.md).
 
