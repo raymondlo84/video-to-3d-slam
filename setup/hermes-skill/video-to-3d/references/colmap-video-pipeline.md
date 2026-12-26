@@ -55,6 +55,8 @@ Verify with `model_analyzer`: expect ~100% registration, mean reproj 1–1.5 px,
 cameras.txt focal == metadata fx (pinned). If registration < 90%: re-check the factor;
 if still poor, also pin k1 (`--Mapper.ba_refine_extra_params 0`).
 
+**When NOT to pin:** pinning assumes the metadata focal length is correct for the scene. If the reconstruction is geometrically wrong despite good stats — a known rigid object (the img4809 toy train's wheels are circles on a straight axle) renders bent/elliptical, or the trajectory tears — the metadata value is wrong and pinning locks the error in. Reprojection error / registration % cannot catch a self-consistent wrong calibration; rigid geometry can. Fix: re-extract with the metadata factor as init but leave `--Mapper.ba_refine_focal_length` at its refine default (k1 init 0) and let BA correct it. Verified on img4809 (Dec 2026): BA pulled focal 746.67 → 833.015, k1 → ~0 (2.7e-05); wheels round + trajectory smooth — whereas the pinned 746.67 / k1 −0.0324 model had registered 396/396 @ 1.21 px yet bent the wheels.
+
 ## 5. Dense
 
 ```bash
@@ -152,6 +154,7 @@ transparent), never PointsMaterial (squares).
 4. Composition: stills before committing to any video render.
 5. Duration: output ≈ source video duration (exactly 2× = hardcoded src_fps bug).
 6. Fast-motion frames: speckle-vs-void classification at the fastest pan moments.
+7. Calibration ground truth: a known rigid object in the scene (wheel, sign, door frame) must look geometrically correct — circles round, axles level/parallel. Good reprojection stats do NOT guarantee correct intrinsics; if rigid geometry is wrong, unpin the focal length and let BA refine (§4).
 
 ## Measured timings (GB10, 26 s clip, 104 frames @1920, uncontended)
 

@@ -19,3 +19,5 @@ __pycache__/
 *.mov
 results/pointclouds/dense*.ply
 results/pointclouds/*/dense*.ply
+# Exception: the v8 demo cloud powers the GitHub Pages viewer (explicit decision, Dec 2026).
+!results/pointclouds/img4809/dense_v8.ply

@@ -50,8 +50,8 @@ import {PLYLoader} from './vendor/PLYLoader.js';
 import {GUI} from './vendor/lil-gui.module.min.js';
 
 const params = new URLSearchParams(location.search);
-const PLY = params.get('ply') || 'sparse.ply';
-const TRAJ = params.get('traj') || 'trajectory.json';
+const PLY = params.get('ply') || '../results/pointclouds/img4809/dense_v8.ply';
+const TRAJ = params.get('traj') || '../results/pointclouds/img4809/trajectory_v8.json';
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x0a0c10, 0.012);

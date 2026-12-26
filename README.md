@@ -2,6 +2,18 @@
 
 **Handheld video → dense 3D reconstruction via monocular SLAM, entirely on one DGX Spark (GB10). No cloud, no LiDAR, no depth sensor — one RGB camera, open-source tools, and a z-buffer renderer — numpy, or ~20× faster on GPU via cupy.**
 
+## ▶ Live demo — explore the reconstruction in your browser
+
+**[Open the interactive 3D viewer →](https://raymondlo84.github.io/video-to-3d-slam/viewer/)** — orbit, zoom, and fly the original camera path through a 2.23-million-point dense reconstruction. No install; runs entirely in the browser (three.js, vendored, no CDN).
+
+[![Dense v8 reconstruction of a toy-train holiday scene — the viewer's default view](results/videos/img4809/hero_v8.jpg)](https://raymondlo84.github.io/video-to-3d-slam/viewer/)
+
+*Scene `IMG_4809`: a 22 s handheld iPhone clip of a holiday-display toy train (396 frames @ 3 fps). Cloud [`results/pointclouds/img4809/dense_v8.ply`](results/pointclouds/img4809/dense_v8.ply) — 6.52 M fused points, web-capped to 2.23 M — plus a 396-pose trajectory. The header frame is rendered from the full 6.5 M-point cloud.*
+
+> **Why this reconstruction is trustworthy — the calibration story.** A first pass pinned the ultra-wide focal length read from the phone's metadata (746.67 px). It registered 396/396 frames at 1.21 px reprojection — stats that look perfect — yet the train's wheels, known circles on a straight axle, rendered bent and the trajectory tore. Handing the focal length back to bundle adjustment refined it to **833 px, k1 ≈ 0**; the wheels snapped round and the path smoothed. Lesson (now in the [`video-to-3d` skill](setup/hermes-skill/video-to-3d/SKILL.md)): *metadata gives the init; rigid scene geometry gives the verdict* — reprojection error alone cannot catch a self-consistent but wrong calibration. Lineage: [`VERSIONS.md`](VERSIONS.md).
+
+---
+
 ![opening frame of the drone shot: the holiday display centered at scene center](results/videos/img4773/hero_drone.jpg)
 
 ## Results
@@ -20,13 +32,17 @@ Density check at the previously-sparsest region (t≈13.5 s, camera facing the h
 atrium center): **244,906 → 744,853 visible points per frame (3.0×)** — measured by
 projecting both clouds from the identical pose.
 
-### Large binaries are not in this repo
+### Large binaries are mostly not in this repo
 
-Rendered videos and dense point clouds are too big to ship through git and are
-not linked from here — they live on the reconstruction host and are available on
-request. The repo carries the small artifacts that document the result: hero
-stills (above), before/after comparison frames, the sparse cloud, camera
-trajectories (JSON), all code, and the full replication guide.
+Rendered videos are too big to ship through git — they live on the reconstruction
+host and are available on request. The repo carries the small artifacts that
+document the result: hero stills, before/after comparison frames, sparse clouds,
+camera trajectories (JSON), all code, and the full replication guide.
+
+**One exception:** the v8 demo cloud (`results/pointclouds/img4809/dense_v8.ply`,
+32 MB) *is* committed, so the interactive viewer runs directly off GitHub Pages —
+an explicit decision to make the live demo self-contained. It is the repo's first
+committed dense cloud; the binary-free policy otherwise stands.
 
 Source footage (`*.mov`) never enters git — it contains identifiable people and
 embedded GPS metadata.
@@ -72,7 +88,7 @@ Every command, in order, with verification checkpoints: [`docs/REPLICATE.md`](do
 results/videos/img4773/      hero stills (drone opening frame, walkthrough frame)
 results/comparison/          before/after frames — density check + gap fix
 results/pointclouds/img4773/ sparse.ply (76k pts), trajectory.json (208 poses)
-results/pointclouds/img4809/ sparse.ply (82k pts), trajectory_v2.json (396 poses)
+results/pointclouds/img4809/ sparse.ply (82k pts), trajectory_v2.json (396 poses); **dense_v8.ply (2.23M, corrected calibration) + trajectory_v8.json — powers the live viewer**
 VERSIONS.md              version lineage per artifact family + naming policy
 viewer/                  three.js point-cloud viewer (vendored, no CDN) + index.html
 scripts/                 the SLAM toolkit — see scripts/README.md

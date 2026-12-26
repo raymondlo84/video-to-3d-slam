@@ -7,6 +7,33 @@ and dense point clouds are not distributed via git (available on request; see
 README). Older versions of tracked artifacts remain recoverable from git history:
 `git checkout <commit> -- <path>`.
 
+## img4809 "v8" generation — corrected calibration (Dec 26, current)
+
+The img4809 toy-train scene was reconstructed end-to-end a second time with a
+**corrected calibration**. The earlier img4809 lineage (v1–v4 below) pinned the
+ultra-wide metadata focal (746.67 px, k1 −0.0324); that model registered 396/396
+frames at 1.21 px — perfect-looking stats — yet the train's wheels (known circles
+on a straight axle) rendered bent and the trajectory tore. The v8 rerun left the
+focal length free for bundle adjustment, which refined **746.67 → 833.015 px** with
+**k1 → ~0** (2.7e-05). A rigid-geometry check confirms the fix: wheels round, axles
+level, trajectory smooth. Lesson (now in the skill): metadata gives the init, rigid
+geometry gives the verdict — reprojection stats cannot catch a self-consistent wrong
+calibration.
+
+All v8 artifacts share this generation name and supersede the img4809 v1–v4 cloud
+and flythrough lineage (which used the pinned, incorrect calibration):
+
+| Artifact | File | Notes |
+|---|---|---|
+| Sparse model | `dec24/sparse8/0` | 396 reg.; focal 833.015, k1≈0 (BA-refined from metadata init 746.67 / k1=0, NOT pinned) |
+| Dense cloud | `dense8/fused_v8.ply` → repo `results/pointclouds/img4809/dense_v8.ply` | 6,520,608 fused; radius+CC filter removed only 0.46% (no starburst ghosts — the smooth trajectory prevents fairy-light aliasing at the source); web-capped to 2,228,625 |
+| Trajectory | `web/trajectory_v8.json` → repo `results/pointclouds/img4809/trajectory_v8.json` | 396 poses, 3 fps, focal 833.015 |
+| Flythrough | `flythrough_v8.mp4` (reconstruction host; not in git) | 3168 frames, 132.0 s |
+
+The dense cloud + trajectory power the GitHub-Pages viewer (`viewer/index.html` now
+defaults to them). This is the repo's first committed dense cloud — by explicit
+decision: the binary-free policy is relaxed for this single 32 MB demo asset.
+
 ## Walkthrough video — current: v4 (render lives on the reconstruction host; not in git)
 
 | Ver | Local file | What changed |
@@ -30,7 +57,7 @@ README). Older versions of tracked artifacts remain recoverable from git history
 `walkthrough.mp4` = family v3, `walkthrough_v2.mp4` = family v4. Future files use
 true version numbers.
 
-## Flythrough video (img4809 — Dec 24 scene) — current: v3
+## Flythrough video (img4809 — Dec 24 scene) — current: v8 generation (see note at top; v1–v3 below used the pinned, incorrect calibration)
 
 | Ver | Local file | What changed |
 |---|---|---|
